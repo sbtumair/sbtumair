@@ -1,0 +1,20 @@
+const crypto=require('crypto');
+function b64u(b){return Buffer.from(b).toString('base64').replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+module.exports=async(req,res)=>{
+ const key=process.env.EXNESS_API_KEY, secret=process.env.EXNESS_SECRET_KEY;
+ if(!key||!secret)return res.status(500).json({error:'env missing'});
+ const tf=req.query.tf||'H1', sym=req.query.symbol||'XAUUSD';
+ const account='17000930107', host='api.exness.com';
+ const from=Math.floor(Date.now()/1000)-86400*30;
+ const path=`/v1/market-data/accounts/${account}/candles?symbol=${sym}&timeframe=${tf}&from=${from}&count=300`;
+ const ts=Date.now();
+ const payload={api_key:key,idempotency_key:'',timestamp:ts,sign_version:'1',method:'GET',path,body_hash:b64u(crypto.createHash('sha256').update('').digest())};
+ const data=JSON.stringify(payload);
+ let seed; const hex=secret.trim();
+ if(/^[0-9a-fA-F]{128}$/.test(hex))seed=Buffer.from(hex.slice(0,64),'hex');else seed=crypto.createHash('sha256').update(hex).digest();
+ const pkcs8=Buffer.concat([Buffer.from('302e020100300506032b657004220420','hex'),seed]);
+ const priv=crypto.createPrivateKey({key:pkcs8,format:'der',type:'pkcs8'});
+ const sig=crypto.sign(null,Buffer.from(data),priv);
+ const r=await fetch('https://'+host+path,{headers:{'EXN-API-KEY':key,'EXN-TIMESTAMP':String(ts),'EXN-SIGN-VERSION':'1','EXN-IDEMPOTENCY-KEY':'','EXN-DATA':b64u(data),'EXN-SIGN':b64u(sig)}});
+ const text=await r.text();res.status(r.status).send(text);
+};
