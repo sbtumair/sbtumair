@@ -36,7 +36,7 @@ window.fetch=function(url,opts){try{var u=typeof url==='string'?url:url.url;var 
  <div class="card"><b>Symbol Search — commodities, forex pairs, crypto pairs</b>
  <div class="small">Symbol likho ya category chuno, jis par click karoge usi ka chart, levels, marking aur setups aayenge — method wahi Hamza SBT. Default gold XAU/USD hai.</div>
  <input id="symSearch" placeholder="Search: EURUSD, BTC, silver, oil, GBPJPY..." oninput="renderSymbols()">
- <div class="tf" id="symCats"></div><div id="symList" style="max-height:220px;overflow:auto"></div>
+ <div class="tf" id="symCats"></div><div id="symList" style="max-height:220px;overflow:auto;padding-right:14px"></div>
  <div class="small" id="symInfo"></div></div>
  <div class="card"><div class="tf" id="tfBtns"></div>
  <div class="tf" id="feedBtns" style="margin:6px 0"></div>
@@ -596,7 +596,7 @@ let candleW=plotW*0.82;let bw=candleW/cs.length;let off=end-cs.length;
 x.font='bold 13px Arial';x.textAlign='left';
 for(let g=0;g<=4;g++){let p=lo+(hi-lo)*g/4;let y=Y(p);
 x.strokeStyle='rgba(55,65,81,0.5)';x.beginPath();x.moveTo(0,y);x.lineTo(plotW,y);x.stroke();
-x.fillStyle='#9ca3af';x.fillText(p.toFixed(2),plotW+6,y+4);}
+x.fillStyle='#9ca3af';x.fillText(p.toFixed(2),plotW+6,Math.max(12,Math.min(plotH-4,y+4)));}
 x.fillStyle='#9ca3af';x.textAlign='center';
 let tStep=Math.max(1,Math.round(cs.length/5));cs.forEach((c,i)=>{if(i%tStep===0||i===cs.length-1){let d=new Date(c.t*1000);
 let lbl=d.toLocaleString('en-GB',{timeZone:'Asia/Karachi',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:false});
