@@ -624,7 +624,9 @@ function trackStructure(cs, opts = {}) {
         st.p2 = dWave ? { price: dWave.price, idx: dWave.idx } : null;
         st.p3 = null;
         st.bosIdx = i;
-        st.legStartIdx = Math.max(0, cWave.idx - 40);
+        // MB leg asal b-wave se c-wave ("1") tak hai — arbitrary 40-candle
+        // window purani closes utha kar MB bara kar deti thi (W1 bug).
+        st.legStartIdx = waveLegs[1] ? waveLegs[1].idx : cWave.idx;
         st.phase = st.p2 ? "impulse2" : "impulse";
         extremeIdx = i;
         oppIdx = i;
