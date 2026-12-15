@@ -1,7 +1,7 @@
 const crypto=require('crypto');
 function b64u(b){return Buffer.from(b).toString('base64').replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 module.exports=async(req,res)=>{
- const key=process.env.EXNESS_API_KEY, secret=process.env.EXNESS_SECRET_KEY;
+ const key=(process.env.EXNESS_API_KEY||'').trim(), secret=(process.env.EXNESS_SECRET_KEY||'').trim();
  if(!key||!secret)return res.status(500).json({error:'env missing'});
  const tf=req.query.tf||'H1', sym=req.query.symbol||'XAUUSD';
  const account='17000930107', host='api.exness.com';
