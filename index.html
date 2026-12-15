@@ -232,7 +232,7 @@ function setSymbol(code){let f=SYMBOLS.find(x=>x[0]===code);if(!f)return;curSymb
  try{localStorage.setItem('curSymbol',code);}catch(e){}
  viewOffset=0;htfZones=[];htfRespect=[];allActiveTrades=[];allClosedTrades=[];allFormingTrades=[];allTfAnalysis={};allTfSummary={};watchByTf={};allActiveScanKey='';spot=null;candles=[];analysis=null;renderSymbols();loadCandles(false);tick();}
 
-let curFeed=localStorage.getItem('curFeed')||'exness'; // website default: OKX Gold, baghair key
+let curFeed='exness';localStorage.setItem('curFeed','exness'); // website default: OKX Gold, baghair key
 const FEEDS=[['exness','Exness'],['twelvedata','TwelveData'],['okx','OKX Gold'],['yahoo','Yahoo GC=F'],['fxcm','FXCM'],['oanda','OANDA']];
 function secGet(n){try{return window.AndroidBridge?AndroidBridge.getSecret(n):(localStorage.getItem('sec_'+n)||'');}catch(e){return '';}}
 function secSet(n,v){try{if(window.AndroidBridge)AndroidBridge.saveSecret(n,v);else localStorage.setItem('sec_'+n,v);}catch(e){}}
@@ -670,7 +670,7 @@ dotted(a.fibTargets.ext200,'#c084fc','Fib 200%',plotW*0.55);}
 let latest={};
 (a.events||[]).forEach(ev=>{latest[ev.kind==='BoS'?'BoS':'MSS']=ev;});
 let drawEvents=[];
-if(latest.MSS&&a.fiveWaves&&a.fiveWaves.complete)drawEvents.push(latest.MSS); // MSS sirf five waves complete / confirm par // purana MSS chart par nahi, sirf current structure ka
+if(latest.MSS&&latest.MSS.idx>=cs.length+off-60)drawEvents.push(latest.MSS); // MSS sirf five waves complete / confirm par // purana MSS chart par nahi, sirf current structure ka
 if(latest.BoS)drawEvents.push(latest.BoS);
 (showMark.events?drawEvents:drawEvents.filter(ev=>ev.kind==='MSS')).forEach(ev=>{
   let ei=ev.idx-off,fi=(ev.fromIdx!=null?ev.fromIdx:ev.idx)-off;
