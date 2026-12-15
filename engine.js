@@ -616,7 +616,8 @@ function trackStructure(cs, opts = {}) {
         closesBeyondP2 = 0;
         closesBeyondB = 0;
         waveLegs = [];
-      } else if (st.p2 && beyond(c.c, st.p2.price, s * -1)) {
+      } else if (st.p2 && beyond(c.c, st.p2.price, s * -1) && waveLegs.length===0) {
+        // Five waves ban rahi hon to do-close MSS nahi — pehle A-B-C-D-E complete (Lecture 5)
         closesBeyondP2++;
         if (closesBeyondP2 >= 2) {
           st.mssZones = mssLevels(cs, st);
