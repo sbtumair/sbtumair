@@ -42,6 +42,7 @@ function aggregate(candles, bucketSec, weekly) {
   return out;
 }
 
+let cachedApHost = null; // warm serverless instance me access-point dobara na mangna pade
 async function fetchExness(key, secret, tf, sym, count) {
   const account = '17000930107', host = 'api.exness-api.com';
   const from = new Date(Date.now()).toISOString();
@@ -58,10 +59,14 @@ async function fetchExness(key, secret, tf, sym, count) {
     const data = JSON.stringify(payload);
     return { 'EXN-API-KEY': key, 'EXN-TIMESTAMP': String(ts), 'EXN-SIGN-VERSION': '1', 'EXN-IDEMPOTENCY-KEY': '', 'EXN-DATA': b64u(data), 'EXN-SIGN': b64u(crypto.sign(null, Buffer.from(data), priv)) };
   };
-  const apPath = '/v1/trading/access-point?account_id=' + account;
-  const apR = await fetch('https://' + host + apPath, { headers: sign(apPath) });
-  const apJ = await apR.json().catch(() => ({}));
-  const apHost = (apJ.access_point || '').replace(/^https?:\/\//, '').replace(/\/$/, '') || host;
+  let apHost = cachedApHost;
+  if (!apHost) {
+    const apPath = '/v1/trading/access-point?account_id=' + account;
+    const apR = await fetch('https://' + host + apPath, { headers: sign(apPath) });
+    const apJ = await apR.json().catch(() => ({}));
+    apHost = (apJ.access_point || '').replace(/^https?:\/\//, '').replace(/\/$/, '') || host;
+    if (apHost !== host) cachedApHost = apHost;
+  }
   const r = await fetch('https://' + apHost + path, { headers: sign(path) });
   const text = await r.text();
   return { status: r.status, text };
@@ -75,11 +80,13 @@ const handler = async (req, res) => {
   const tf = req.query.tf || 'H1', sym = req.query.symbol || 'XAUUSD';
   const derived = DERIVED[tf];
   try {
-    // Exness API kabhi kabhi 404 de deta hai (live dekha 16 Dec) — ek retry
+    // Exness API kabhi kabhi 404 de deta hai (live dekha 16 Dec: M30/D1
+    // lagataar kai dafa) — 5 koshishen backoff ke saath, phir hi error.
     const fetchRetry = async (t, count) => {
       let r = await fetchExness(key, secret, t, sym, count);
-      for (let a = 0; a < 2 && r.status === 404; a++) {
-        await new Promise((res) => setTimeout(res, 800 * (a + 1)));
+      for (let a = 0; a < 4 && r.status === 404; a++) {
+        cachedApHost = null; // shayad access-point badal gaya ho
+        await new Promise((res) => setTimeout(res, 600 * (a + 1)));
         r = await fetchExness(key, secret, t, sym, count);
       }
       return r;
