@@ -1419,9 +1419,16 @@ function bridgeFetch(url,timeoutMs){return new Promise(res=>{
 async function fundFetch(url){try{const t=await bridgeFetch(url);if(t)return t;return await webFetchText(url,60000);}catch(e){return '';}}
 function yahooLast(txt){try{const j=JSON.parse(txt);const r=j.chart.result[0];const c=r.indicators.quote[0].close.filter(v=>v!=null);return c.length?{v:c[c.length-1],prev:c.length>1?c[c.length-2]:null}:null;}catch(e){return null;}}
 function fredLast(txt){const rows=txt.trim().split('\n').slice(1).map(l=>l.split(',')).filter(r=>r[1]&&isFinite(+r[1]));if(rows.length<2)return null;const last=rows[rows.length-1],prev=rows[rows.length-2];const yoy=rows.length>12?((+last[1]/+rows[rows.length-13][1])-1)*100:null;return{date:last[0],v:+last[1],prev:+prev[1],yoy};}
+function applyFundFields(f){if(!f)return;try{
+  if(f.vix!=null)document.getElementById('vixVal').value=f.vix;
+  if(f.infl!=null)document.getElementById('inflVal').value=f.infl;
+  (f.scores||[]).forEach(x=>{const el=document.querySelector('[data-fund-cat="'+x[0]+'"][data-fund-i="'+x[1]+'"]');if(el)el.value=String(x[2]);});
+  if(f.cot){document.getElementById('cotLong').value=f.cot.long;document.getElementById('cotShort').value=f.cot.short;if(f.cot.prevNet!=null)document.getElementById('cotPrev').value=f.cot.prevNet;if(typeof calcCot==='function')calcCot();}
+  calcFundamentals();calcVix();calcInflation();
+}catch(e){}}
 async function loadAutoFundamentals(force){
   const out=document.getElementById('autoFundOut');if(!out)return;
-  try{const cache=JSON.parse(localStorage.getItem('autoFund')||'null');if(!force&&cache&&Date.now()-cache.t<3600000){out.innerHTML=cache.html;chatFundText=cache.html.replace(/<br\s*\/?>/g,'\n').replace(/<[^>]+>/g,'');return;}}catch(e){}
+  try{const cache=JSON.parse(localStorage.getItem('autoFund')||'null');if(!force&&cache&&cache.fields&&Date.now()-cache.t<3600000){out.innerHTML=cache.html;chatFundText=cache.html.replace(/<br\s*\/?>/g,'\n').replace(/<[^>]+>/g,'');applyFundFields(cache.fields);return;}}catch(e){}
   out.innerHTML='Live data aa raha hai…';
   const enc=encodeURIComponent;
   const [vixT,tnxT,dxyT,cotT,oiT,cpiT,payT,unrT,clmT,retT,sentT,newsT]=await Promise.all([
@@ -1457,7 +1464,8 @@ async function loadAutoFundamentals(force){
   // Fill manual inputs backup ke tor par
   if(vix)document.getElementById('vixVal').value=vix.v.toFixed(2);
   if(cpi&&cpi.yoy!=null)document.getElementById('inflVal').value=cpi.yoy.toFixed(2);
-  try{const setF=(cat,i,v)=>{const el=document.querySelector('[data-fund-cat="'+cat+'"][data-fund-i="'+i+'"]');if(el&&v!=null)el.value=String(v);};
+  const fundFields={vix:vix?vix.v.toFixed(2):null,infl:(cpi&&cpi.yoy!=null)?cpi.yoy.toFixed(2):null,scores:[],cot:cot?{long:cot.long,short:cot.short,prevNet:cot.prevNet}:null};
+  try{const setF=(cat,i,v)=>{const el=document.querySelector('[data-fund-cat="'+cat+'"][data-fund-i="'+i+'"]');if(el&&v!=null){el.value=String(v);fundFields.scores.push([cat,i,v]);}};
 if(ret)setF('growth',3,ret.v>ret.prev?1:ret.v<ret.prev?-1:0);
 if(sent)setF('growth',4,sent.v>sent.prev?1:sent.v<sent.prev?-1:0);
 if(cpi&&cpi.yoy!=null)setF('inflation',0,cpi.yoy>2?1:cpi.yoy<2?-1:0);
@@ -1489,7 +1497,7 @@ if(cot){document.getElementById('cotLong').value=cot.long;document.getElementByI
   html+=esc(parts.join('; '))+'.<br>Sir ka usool: direction Technical + COT + Risk + Economic Health ke combination se, ek cheez par trade nahi (Lecture 30). Apna structure/model pehle, ye sirf background hai.</div>';
   html+='<div style="margin-top:6px">Sources (free, koi key nahi): Yahoo Finance (VIX/US10Y/DXY), CFTC public COT, OKX Open Interest, FRED economic data, ForexFactory news. Update: '+new Date().toLocaleString('en-GB',{timeZone:'Asia/Karachi'})+' PKT. Manual inputs neeche backup ke tor par hain, auto values bhar di gayi hain.</div>';
   out.innerHTML=html;chatFundText=html.replace(/<br\s*\/?>/g,'\n').replace(/<[^>]+>/g,'');
-  try{localStorage.setItem('autoFund',JSON.stringify({t:Date.now(),html}));}catch(e){}
+  try{localStorage.setItem('autoFund',JSON.stringify({t:Date.now(),html,fields:fundFields}));}catch(e){}
 }
 
 function calc(){let acc=+document.getElementById('acc').value,risk=+document.getElementById('risk').value;
