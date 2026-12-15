@@ -1,6 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "cleanUrls": true,
   "headers": [
     {
       "headers": [
@@ -59,5 +58,10 @@
       "destination": "https://www.okx.com/:path*",
       "source": "/proxy/okx/:path*"
     }
-  ]
+  ],
+  "functions": {
+    "api/exness.js": {
+      "maxDuration": 30
+    }
+  }
 }
