@@ -1001,7 +1001,7 @@ function setupCard(s){
   const buy=s.dir===1;
   const badgeCls=s.status==='ACTIVE'?'active':s.status==='FORMING'?'forming':'blocked';
   const banner=s.status==='ACTIVE'?'🟢 ACTIVE — trade chal rahi hai':s.status==='FORMING'?'🟡 FORMING — abhi trade NAHI leni, setup ban raha hai':s.status==='CLOSED'?'✅ TRADE KHATAM — '+esc(s.outcome||'setup expire'):'🔴 BLOCKED — trade nahi leni';
-  let html='<div class="card" data-setup-id="'+esc(setupIdentity(s,tf))+'"><div class="statusBanner '+badgeCls+'">'+banner+'</div>'
+  let html='<div class="card" data-setup-id="'+esc(setupIdentity(s,tf))+'"><div class="statusBanner '+badgeCls+'">'+banner+(s.status==='FORMING'?' <button onclick="toggleBell(\''+setupIdentity(s,tf)+'\')" style="font-size:18px;background:none;border:none;cursor:pointer">'+((JSON.parse(localStorage.getItem('sbtBells')||'{}')[setupIdentity(s,tf)])?'🔔':'🔕')+'</button>':'')+'</div>'
     +'<div class="row"><span>'+esc(curSymbol[0])+' live price</span><b class="liveNow" style="color:#fbbf24;font-size:17px">'+(spot?fmtPrice(spot):'—')+'</b></div>'
     +'<span class="badge '+badgeCls+'">'+s.status+'</span> '
     +'<b class="'+(buy?'buy':'sell')+'">'+(buy?'BUY':'SELL')+'</b> '
