@@ -16,5 +16,5 @@ module.exports=async(req,res)=>{
  const priv=crypto.createPrivateKey({key:pkcs8,format:'der',type:'pkcs8'});
  const sig=crypto.sign(null,Buffer.from(data),priv);
  const apPath='/v1/trading/access-point?account_id='+account;const ts2=Date.now();const pay2={api_key:key,idempotency_key:'',timestamp:ts2,sign_version:1,method:'GET',path:apPath,body_hash:b64u(crypto.createHash('sha256').update('').digest())};const d2=JSON.stringify(pay2);const apR=await fetch('https://'+host+apPath,{headers:{'EXN-API-KEY':key,'EXN-TIMESTAMP':String(ts2),'EXN-SIGN-VERSION':'1','EXN-IDEMPOTENCY-KEY':'','EXN-DATA':b64u(d2),'EXN-SIGN':b64u(crypto.sign(null,Buffer.from(d2),priv))}});const apJ=await apR.json().catch(()=>({}));const apHost=(apJ.access_point||'').replace(/^https?:\/\//,'').replace(/\/$/,'')||host;const r=await fetch('https://'+apHost+path,{headers:{'EXN-API-KEY':key,'EXN-TIMESTAMP':String(ts),'EXN-SIGN-VERSION':'1','EXN-IDEMPOTENCY-KEY':'','EXN-DATA':b64u(data),'EXN-SIGN':b64u(sig)}});
- const text=await r.text();res.status(200).json({keyLen:key.length,secretLen:secret.length,dataLen:d2.length,apStatus:apR.status,ap:apJ,candleStatus:r.status,body:text.slice(0,500)});
+ const text=await r.text();res.status(200).json({keyLen:key.length,secretLen:secret.length,dataLen:d2.length,apStatus:apR.status,ap:apJ,candleStatus:r.status,body:text.slice(-500)});
 };
