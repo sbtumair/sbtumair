@@ -78,7 +78,10 @@ const handler = async (req, res) => {
     // Exness API kabhi kabhi 404 de deta hai (live dekha 16 Dec) — ek retry
     const fetchRetry = async (t, count) => {
       let r = await fetchExness(key, secret, t, sym, count);
-      if (r.status === 404) r = await fetchExness(key, secret, t, sym, count);
+      for (let a = 0; a < 2 && r.status === 404; a++) {
+        await new Promise((res) => setTimeout(res, 800 * (a + 1)));
+        r = await fetchExness(key, secret, t, sym, count);
+      }
       return r;
     };
     if (!derived) {
