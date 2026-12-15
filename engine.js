@@ -880,14 +880,14 @@ function mbZone(cs, st) {
       if (bull(c) && c.c > hb) { hb = c.c; hbC = c; }
     if (hb === -1 / 0)
       return null;
-    return { kind: "MB", label: "Mitigation Block (1)", top: st.p1.price, bottom: Math.min(hb, st.p1.price), fromIdx: st.p1.idx, dir: 1, mitigated: false, detail: "Lecture 7: highest bullish close se highest wick tak — wick-only, body shamil nahi (doji ho to wick-to-wick, Lecture 26)" };
+    return { kind: "MB", label: "Mitigation Block (1)", top: st.p1.price, bottom: Math.min(cs[st.p1.idx].c, st.p1.price), fromIdx: st.p1.idx, dir: 1, mitigated: false, detail: "Lecture 7: highest bullish close se highest wick tak — wick-only, body shamil nahi (doji ho to wick-to-wick, Lecture 26)" };
   }
   let lb = 1 / 0, lbC = null;
   for (const c of leg)
     if (bear(c) && c.c < lb) { lb = c.c; lbC = c; }
   if (lb === 1 / 0)
     return null;
-  return { kind: "MB", label: "Mitigation Block (1)", top: Math.max(lb, st.p1.price), bottom: st.p1.price, fromIdx: st.p1.idx, dir: -1, mitigated: false, detail: "Lecture 7: lowest bearish close se lowest wick tak — wick-only, body shamil nahi (doji ho to wick-to-wick, Lecture 26)" };
+  return { kind: "MB", label: "Mitigation Block (1)", top: Math.max(cs[st.p1.idx].c, st.p1.price), bottom: st.p1.price, fromIdx: st.p1.idx, dir: -1, mitigated: false, detail: "Lecture 7: lowest bearish close se lowest wick tak — wick-only, body shamil nahi (doji ho to wick-to-wick, Lecture 26)" };
 }
 function zoneAt2(cs, st) {
   if (!st.p1 || !st.p2 || st.bosIdx == null)
