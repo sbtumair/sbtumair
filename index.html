@@ -635,7 +635,12 @@ x.textAlign='left';
 let labels=[];
 function addLabel(text,y,color,alignX){labels.push({text,y:Math.max(14,Math.min(plotH-6,y)),color,alignX});}
 function zoneBand(z,color,label,rightOnly){
-  if(!z)return;let y1=Y(Math.min(z.top,hi)),y2=Y(Math.max(z.bottom,lo));
+  if(!z)return;
+  // Zone chart scale se bahar ho (H2/H4/D1 Area of 2 upar) to ghayab na ho —
+  // kinare par arrow label dikhao taake pata chale zone kahan hai (16 Dec audit).
+  if(z.bottom>hi){addLabel(label+' '+Math.min(z.bottom,z.top).toFixed(1)+'-'+Math.max(z.bottom,z.top).toFixed(1)+' \u2191 scale se upar',16,'#fff',plotW*0.55);return;}
+  if(z.top<lo){addLabel(label+' '+Math.min(z.bottom,z.top).toFixed(1)+'-'+Math.max(z.bottom,z.top).toFixed(1)+' \u2193 scale se neeche',plotH-8,'#fff',plotW*0.55);return;}
+  let y1=Y(Math.min(z.top,hi)),y2=Y(Math.max(z.bottom,lo));
   if(y2<0||y1>plotH)return;
   let zi=(z.fromIdx||0)-off;if(zi>=cs.length&&!rightOnly)return;
   // Chhoti extent — poori width par rang nahi bharta, candles saaf dikhti hain
@@ -716,6 +721,11 @@ x.fillRect(cx-Math.max(2,bw*0.32),y1,Math.max(4,bw*0.64),Math.max(2,y2-y1));});
 // Five Waves opposite side marking (Lecture 5 ABCDE = 1-2-3-4-5): correction
 // ki har wave point label + line, banti hui wave dashed. Pehle waveLegs engine
 // me thay lekin chart par draw hi nahi hotay thay (M30 screenshot masla).
+if(showMark.waves&&a.fiveWaves&&!((a.fiveWaves.points&&a.fiveWaves.points.length)||a.fiveWaves.complete||a.fiveWaves.current)){
+  // Five waves marking hamesha ON: jab "3" confirm na ho to count shuru nahi
+  // hota (Lecture 5) — chart par wazeh label, khaali jagah nahi (M15, 16 Dec).
+  addLabel('Five Waves: abhi count nahi — pehle "3" confirm ho (Lecture 5)',20,'#e9d5ff',8);
+}
 if(showMark.waves&&a.fiveWaves&&((a.fiveWaves.points&&a.fiveWaves.points.length)||a.fiveWaves.complete||a.fiveWaves.current)){
   const fw=a.fiveWaves,letters=['a','b','c','d','e'];
   let seq=[];
