@@ -27,14 +27,14 @@ input,select,textarea{width:100%;padding:10px;margin:5px 0;border-radius:8px;bor
 window.fetch=function(url,opts){try{var u=typeof url==='string'?url:url.url;var m=u.match(/\/proxy\/(yahoo|fred|ff|nasdaq|cftc|okx)\/(.*)/);if(m){if(location.hostname.indexOf('vercel.app')>-1)return orig(url,opts);var direct=map[m[1]]+m[2];if(m[1]=='ff'){return orig('news.json?t='+Date.now(),opts).then(function(r){if(r.ok)return r;throw 0}).catch(function(){return orig(direct,opts)});}return orig(direct,opts).then(function(r){if(r.ok)return r;throw new Error('direct '+r.status)}).catch(function(){var o2=Object.assign({},opts);delete o2.signal;return orig('https://corsproxy.io/?url='+encodeURIComponent(direct),o2).then(function(r){if(r.ok)return r;throw 0}).catch(function(){return orig('https://api.allorigins.win/raw?url='+encodeURIComponent(direct),o2)})});}}catch(e){}return orig(url,opts);};})();
 </script>
 </head><body>
-<header><div><h1>SBT Umair</h1><div class="sub">Hamza SBT — Lectures 1-33 rules as-is</div></div>
+<header><div><h1>SBT Umair</h1><div class="sub">SBT — Lectures 1-33 rules as-is</div></div>
 <div style="text-align:right"><div class="sub" id="spotTitle" style="color:#f59e0b;font-weight:700">XAU/USD LIVE PRICE</div><div class="price" id="spot">—</div><div class="sub" id="spotSrc">live spot: gold-api.com</div></div></header>
 <nav id="tabs"></nav>
 <div id="newsCountdown" style="display:none;background:#450a0a;border:3px solid #ef4444;color:#fff;padding:14px;margin:10px;border-radius:12px;text-align:center;font-weight:800;line-height:1.35"></div>
 <main>
 <section id="tab-chart">
  <div class="card"><b>Symbol Search — commodities, forex pairs, crypto pairs</b>
- <div class="small">Symbol likho ya category chuno, jis par click karoge usi ka chart, levels, marking aur setups aayenge — method wahi Hamza SBT. Default gold XAU/USD hai.</div>
+ <div class="small">Symbol likho ya category chuno, jis par click karoge usi ka chart, levels, marking aur setups aayenge — method wahi SBT. Default gold XAU/USD hai.</div>
  <input id="symSearch" placeholder="Search: EURUSD, BTC, silver, oil, GBPJPY..." oninput="renderSymbols()">
  <div class="tf" id="symCats"></div><div id="symList" style="max-height:220px;overflow:auto;padding-right:14px"></div>
  <div class="small" id="symInfo"></div></div>
@@ -148,12 +148,12 @@ Trade khatam honay par bhi notification aur History record bane ga. High impact 
 <textarea id="jReview" placeholder="Review / ghalti / emotional state"></textarea>
 <button class="btn" onclick="saveJournal()">Journal Save Karo</button><div id="journalList" class="small"></div></div></section>
 <section id="tab-chat" class="hidden"><div class="card"><b>Chat — SBT Assistant (Lectures 1-33)</b>
-<div class="small">Jo poochhoge jawab sirf Hamza SBT lectures ke knowledge aur app ke live analysis se milega, reasons aur lecture number ke saath. Apni taraf se ya net se kuch nahi. Jo lectures me nahi parhaya gaya, wazeh keh dunga. Ye signal ya profit guarantee nahi hai.</div>
+<div class="small">Jo poochhoge jawab sirf SBT lectures ke knowledge aur app ke live analysis se milega, reasons aur lecture number ke saath. Apni taraf se ya net se kuch nahi. Jo lectures me nahi parhaya gaya, wazeh keh dunga. Ye signal ya profit guarantee nahi hai.</div>
 <div class="tf" id="chatQuick" style="margin:8px 0"></div>
 <div id="chatLog" style="max-height:55vh;overflow:auto"></div>
 <input id="chatInput" placeholder="Sawal likho: M30 par bias shift hua ya abhi bearish hai?" onkeydown="if(event.key==='Enter')sendChat()">
 <button class="btn" onclick="sendChat()">Bhejo</button></div></section>
-<div class="card small"><b>Disclaimer:</b> Ye educational/analysis tool hai, profit ki guarantee nahi. Teacher ke win-rate daaway guarantee nahi hain. Koi auto-trading/order placement nahi — trade ka faisla tumhara apna hai. Rules sirf Hamza SBT Lectures 1-33 registry se hain (Lecture 26 inducement sequencing, 27 trading styles, 28 MSS half-risk + Advance, 29 trade between 1-2 B-grade/H2/valid-invalid, 30-32 fundamentals scoring, 33 COT/momentum/trade plan shamil hain). Fundamentals aur COT sirf information hain, signal nahi — ek news par direction nahi nikalni.</div>
+<div class="card small"><b>Disclaimer:</b> Ye educational/analysis tool hai, profit ki guarantee nahi. Teacher ke win-rate daaway guarantee nahi hain. Koi auto-trading/order placement nahi — trade ka faisla tumhara apna hai. Rules sirf SBT Lectures 1-33 registry se hain (Lecture 26 inducement sequencing, 27 trading styles, 28 MSS half-risk + Advance, 29 trade between 1-2 B-grade/H2/valid-invalid, 30-32 fundamentals scoring, 33 COT/momentum/trade plan shamil hain). Fundamentals aur COT sirf information hain, signal nahi — ek news par direction nahi nikalni.</div>
 </main>
 <script src="engine.js"></script>
 <script src="chat.js"></script>
@@ -1795,7 +1795,7 @@ function initChat(){
   if(chatInitDone)return;chatInitDone=true;
   const quick=['M30 par bias shift hua hai ya abhi bearish hai?','H1 ka bias kya hai wajah ke saath?','Active trades konsi chal rahi hain?','H4 par kya ban raha hai?','Model 7B kya hai?','Fundamentals se ab kya expect hai?'];
   document.getElementById('chatQuick').innerHTML=quick.map(q=>'<button onclick="askChat(this.textContent)">'+esc(q)+'</button>').join('');
-  chatBubble('sbt','Assalam o alaikum Umair. Main sirf Hamza SBT Lectures 1-33 aur app ke live analysis se jawab deta hun. Kisi timeframe ka bias, active/forming setups, koi model ya rule poochho.');
+  chatBubble('sbt','Assalam o alaikum Umair. Main sirf SBT Lectures 1-33 aur app ke live analysis se jawab deta hun. Kisi timeframe ka bias, active/forming setups, koi model ya rule poochho.');
   scanAllActive();loadAutoFundamentals(false); // har TF analysis + fundamentals chat ke liye tayyar
 }
 function askChat(q){document.getElementById('chatInput').value=q;sendChat();}
