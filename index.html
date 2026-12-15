@@ -670,7 +670,7 @@ dotted(a.fibTargets.ext200,'#c084fc','Fib 200%',plotW*0.55);}
 let latest={};
 (a.events||[]).forEach(ev=>{latest[ev.kind==='BoS'?'BoS':'MSS']=ev;});
 let drawEvents=[];
-if(latest.MSS)drawEvents.push(latest.MSS);
+if(latest.MSS&&latest.MSS.idx>=cs.length+off-80)drawEvents.push(latest.MSS); // purana MSS chart par nahi, sirf current structure ka
 if(latest.BoS)drawEvents.push(latest.BoS);
 (showMark.events?drawEvents:drawEvents.filter(ev=>ev.kind==='MSS')).forEach(ev=>{
   let ei=ev.idx-off,fi=(ev.fromIdx!=null?ev.fromIdx:ev.idx)-off;
