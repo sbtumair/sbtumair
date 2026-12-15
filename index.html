@@ -1416,7 +1416,7 @@ function bridgeFetch(url,timeoutMs){return new Promise(res=>{
   setTimeout(()=>{if(!done){done=true;delete __fetchPending[id];res('');}},timeoutMs||30000);
   try{AndroidBridge.fetchUrlAsync(url,id);}catch(e){if(!done){done=true;delete __fetchPending[id];res('');}}
 });}
-async function fundFetch(url){try{const t=await bridgeFetch(url);if(t)return t;return await webFetchText(url);}catch(e){return '';}}
+async function fundFetch(url){try{const t=await bridgeFetch(url);if(t)return t;return await webFetchText(url,60000);}catch(e){return '';}}
 function yahooLast(txt){try{const j=JSON.parse(txt);const r=j.chart.result[0];const c=r.indicators.quote[0].close.filter(v=>v!=null);return c.length?{v:c[c.length-1],prev:c.length>1?c[c.length-2]:null}:null;}catch(e){return null;}}
 function fredLast(txt){const rows=txt.trim().split('\n').slice(1).map(l=>l.split(',')).filter(r=>r[1]&&isFinite(+r[1]));if(rows.length<2)return null;const last=rows[rows.length-1],prev=rows[rows.length-2];const yoy=rows.length>12?((+last[1]/+rows[rows.length-13][1])-1)*100:null;return{date:last[0],v:+last[1],prev:+prev[1],yoy};}
 async function loadAutoFundamentals(force){
