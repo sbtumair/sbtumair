@@ -488,7 +488,16 @@ function trackStructure(cs, opts = {}) {
         // Lecture 4: confirm shuda "2" (protected low/high) ke paar lagataar
         // do candles close = MSS, side change. Ek close/wick = fake out.
         closesBeyondP2++;
-        if (closesBeyondP2 >= 2) {
+        if (closesBeyondP2 >= 2 && st.bosSinceMss >= 2) {
+          // Lecture 24: directional/internal structure me MSS count nahi
+          // hota — ye sirf mss (i) hai, bias external direction hi rahega,
+          // side change NAHI hoga.
+          st.events.push({ kind: "MSSi", idx: i, fromIdx: st.p2.idx, price: st.p2.price, dir: s * -1, degree: "internal", label: s === 1 ? "mss (i) ↓" : "mss (i) ↑" });
+          st.p1 = null; st.p2 = null; st.p3 = null; st.bosIdx = null;
+          st.phase = "impulse"; extremeIdx = i; oppIdx = i;
+          closesBeyondP2 = 0; closesBeyondB = 0; waveLegs = [];
+          waveDir = st.dir * -1; waveExtremeIdx = i;
+        } else if (closesBeyondP2 >= 2) {
           const mssEv = { kind: "MSS", idx: i, fromIdx: st.p2.idx, price: st.p2.price, dir: s * -1, degree: "external", label: s === 1 ? "MSS ↓" : "MSS ↑" };
           st.events.push(mssEv); st.externalMss = mssEv; st.bosSinceMss = 0;
           st.mssZones = [];
@@ -526,7 +535,9 @@ function trackStructure(cs, opts = {}) {
         oppIdx = i;
       if (beyond(ext(c, waveDir), ext(cs[waveExtremeIdx], waveDir), waveDir))
         waveExtremeIdx = i;
-      if (retracementAt(cs, i, waveDir) && waveExtremeIdx < i) {
+      const cWavePre = waveLegs[2];
+      const eCloseNow = waveLegs.length >= 4 && cWavePre && beyond(c.c, cWavePre.price, s * -1);
+      if (retracementAt(cs, i, waveDir) && waveExtremeIdx < i && !eCloseNow) {
         if (waveLegs.length >= 4) {
           // a,b,c,d ban gaye lekin "c" ke paar close (e) nahi hua aur ek aur
           // leg ban gayi — five waves fail/range hai, counting naye sire se
@@ -540,7 +551,7 @@ function trackStructure(cs, opts = {}) {
         waveExtremeIdx = i;
       }
       const cWave = waveLegs[2];
-      const fiveWaveMSS = waveLegs.length >= 4 && cWave && beyond(c.c, cWave.price, s * -1) && !(st.p2 && beyond(c.c, st.p2.price, s * -1));
+      const fiveWaveMSS = waveLegs.length >= 4 && cWave && beyond(c.c, cWave.price, s * -1); // Lecture 5: five waves + do-close dono hon to five waves follow, external nahi
       // Lecture 5/6 ABC invalidation: ABC banne ke baad "b" ke paar trend ki
       // direction me lagataar do normal candles close, ya ek bari (aas paas se
       // takreeban double) candle close ho jaye to ABC invalid/expire hai —
@@ -573,6 +584,9 @@ function trackStructure(cs, opts = {}) {
         closesBeyondP2 = 0;
         closesBeyondB = 0;
         waveLegs = [];
+        waveDir = s * -1;
+        waveExtremeIdx = i;
+        oppIdx = i; // BoS ke baad naya retracement extreme yahin se track hoga, naye zones auto-shift
       } else if (st.p3 && beyond(ext(c, s), st.p3.price, s)) {
         // Correction ke doran price ne "3" ke paar naya extreme (lower low /
         // higher high) bana diya — ye anti-directional ABC nahi raha, trend ki
@@ -613,13 +627,25 @@ function trackStructure(cs, opts = {}) {
         st.legStartIdx = Math.max(0, cWave.idx - 40);
         st.phase = st.p2 ? "impulse2" : "impulse";
         extremeIdx = i;
+        oppIdx = i;
         closesBeyondP2 = 0;
         closesBeyondB = 0;
         waveLegs = [];
-      } else if (st.p2 && beyond(c.c, st.p2.price, s * -1) && waveLegs.length===0) {
-        // Five waves ban rahi hon to do-close MSS nahi — pehle A-B-C-D-E complete (Lecture 5)
+        waveDir = st.dir * -1;
+        waveExtremeIdx = i;
+      } else if (st.p2 && beyond(c.c, st.p2.price, s * -1)) {
+        // Five waves complete hon to upar wali branch pehle fire hoti hai
+        // (Lecture 5 priority). Waves adhoori hon aur "2" paar do close ho
+        // jayen to ye do-close MSS hai (Lecture 4) — pehle waveLegs gate ki
+        // wajah se ye kabhi fire hi nahi hota tha.
         closesBeyondP2++;
-        if (closesBeyondP2 >= 2) {
+        if (closesBeyondP2 >= 2 && st.bosSinceMss >= 2) {
+          st.events.push({ kind: "MSSi", idx: i, fromIdx: st.p2.idx, price: st.p2.price, dir: s * -1, degree: "internal", label: s === 1 ? "mss (i) ↓" : "mss (i) ↑" });
+          st.p1 = null; st.p2 = null; st.p3 = null; st.bosIdx = null;
+          st.phase = "impulse"; extremeIdx = i; oppIdx = i;
+          closesBeyondP2 = 0; closesBeyondB = 0; waveLegs = [];
+          waveDir = st.dir * -1; waveExtremeIdx = i;
+        } else if (closesBeyondP2 >= 2) {
           st.mssZones = mssLevels(cs, st);
           const mssEv = { kind: "MSS", idx: i, fromIdx: st.p2.idx, price: st.p2.price, dir: s * -1, degree: "external", label: s === 1 ? "MSS ↓" : "MSS ↑" };
           st.events.push(mssEv); st.externalMss = mssEv; st.bosSinceMss = 0;
@@ -676,7 +702,16 @@ function trackStructure(cs, opts = {}) {
   // dikhe ke kitni waves bani hain aur agli kahan ban rahi hai.
   const waveCurrent = st.phase === "corr2" && cs[waveExtremeIdx]
     ? { price: ext(cs[waveExtremeIdx], waveDir), idx: waveExtremeIdx, dir: waveDir } : null;
-  const fwComplete = !!(lastEv && lastEv.kind === "MSS5");
+  // Complete five waves sirf tab tak current marking hai jab tak usi se shuru
+  // hua naya main structure aage nahi barhta. Naya BoS/MSS ho jaye ya naya
+  // "3" confirm ho kar nayi correction (corr2) shuru ho jaye to purani
+  // complete waves history hain — maujooda correction ki legs/current wave
+  // mark hogi. Pehle purani complete waves hamesha chipki rehti theen aur
+  // M30 par maujooda five waves mark hi nahi hoti theen (16 Dec bug).
+  const fwSuperseded = !!lastFiveWaves && (
+    st.events.some((e) => e.idx > lastFiveWaves.e.idx && (e.kind === "BoS" || e.kind === "MSS" || e.kind === "MSS5")) ||
+    (st.phase === "corr2" && st.p3 && st.p3.idx > lastFiveWaves.e.idx));
+  const fwComplete = !!(lastFiveWaves && !fwSuperseded);
   st.fiveWaves = {
     legs: waveLegs.length,
     legPrices: waveLegs.map((w) => w.price),
@@ -687,7 +722,8 @@ function trackStructure(cs, opts = {}) {
     current: fwComplete ? null : waveCurrent,
     e: fwComplete && lastFiveWaves ? lastFiveWaves.e : null,
     oppDir: st.dir * -1,
-    status: fwComplete ? "Five Waves 1-2-3-4-5 (ABCDE) COMPLETE — MSS ho gaya (Lecture 5)"
+    previousComplete: !fwComplete && lastFiveWaves ? { legs: lastFiveWaves.legs, e: lastFiveWaves.e, dir: lastFiveWaves.dir } : null,
+    status: fwComplete ? "Five Waves 1-2-3-4-5 (ABCDE) COMPLETE — MSS ho gaya, major structure ab inhi five waves se shuru hai, pichla structure applicable nahi (Lecture 5)"
       : st.phase === "corr2" ? `Five Waves adhoori: ${waveLegs.length} wave${waveLegs.length === 1 ? "" : "s"} confirm (${["1(a)", "2(b)", "3(c)", "4(d)"].slice(0, waveLegs.length).join(", ") || "abhi koi nahi"}), ${waveLegs.length + 1}wi wave ban rahi hai — complete tab hogi jab 4(d) ke baad candle 3(c) ${waveLegs[2] ? waveLegs[2].price.toFixed(2) : ""} ke paar close kare (Lecture 5)`
       : "Five Waves abhi count nahi hoti — pehle \"3\" confirm ho, phir opposite correction me ABCDE gini jayegi (Lecture 5)"
   };
@@ -700,7 +736,10 @@ function trackStructure(cs, opts = {}) {
   // to purana bhool jao), lekin bias external structure ki direction me hi
   // rahega (Lecture 24 rule 3). Directional me MSS count nahi hota.
   const extMss = st.externalMss || null;
-  const internalActive = st.bosCount >= 2 && !!(st.p1 && st.p2);
+  // Internal sirf tab jab external MSS ke BAAD do BoS ho chuke hon. Pehle
+  // total bosCount gina jata tha, is liye five waves/MSS se shuru hua naya
+  // MAJOR structure bhi 1(i)-2(i)-3(i) label ho jata tha (16 Dec bug).
+  const internalActive = (st.bosSinceMss ?? st.bosCount) >= 2 && !!(st.p1 && st.p2);
   const aligned = extMss ? extMss.dir === st.dir : true;
   const sideWord = st.dir === 1 ? "buy" : "sell";
   let followNote;
@@ -870,24 +909,35 @@ function findPDArrays(cs, fromIdx = 0) {
   return zones.sort((x, y) => x.fromIdx - y.fromIdx);
 }
 function mbZone(cs, st) {
-  if (!st.p1)
+  // Lecture 7: MB hamesha BoS ke BAAD banta hai — BoS se pehle MB nahi.
+  if (!st.p1 || st.bosIdx == null)
     return null;
   const s = st.dir;
-  const leg = cs.slice(st.legStartIdx, st.p1.idx + 1);
+  // Leg wohi impulse hai jis ne "1" banaya: "2" (retracement extreme) agar
+  // "1" se pehle hai to wahan se, warna legStartIdx se — arbitrary purani
+  // candles ki close MB me shamil nahi hogi.
+  const legStart = (st.p2 && st.p2.idx < st.p1.idx) ? st.p2.idx : Math.max(0, st.legStartIdx || 0);
+  const leg = cs.slice(legStart, st.p1.idx + 1);
   if (s === 1) {
-    let hb = -1 / 0, hbC = null;
+    // Highest bullish CLOSE (retracement criteria se pehle) se highest wick
+    // tak — sirf wick, body shamil NAHI. Doji ho to bhi MB par closing hi
+    // lenge (Lecture 18: MB ke ilawa har jagah doji wick-to-wick, MB par
+    // doji ki closing + high/wick). Wick na ho to sirf closing line (L12).
+    let hb = -1 / 0;
     for (const c of leg)
-      if (bull(c) && c.c > hb) { hb = c.c; hbC = c; }
+      if (bull(c) && c.c > hb) hb = c.c;
     if (hb === -1 / 0)
       return null;
-    return { kind: "MB", label: "Mitigation Block (1)", top: st.p1.price, bottom: Math.min((leg.find(c=>Math.abs(c.h-st.p1.price)<0.01)||cs[st.p1.idx]).c, st.p1.price), fromIdx: st.p1.idx, dir: 1, mitigated: false, detail: "Lecture 7: highest bullish close se highest wick tak — wick-only, body shamil nahi (doji ho to wick-to-wick, Lecture 26)" };
+    const bottom = Math.min(hb, st.p1.price);
+    return { kind: "MB", label: "Mitigation Block (1)", top: st.p1.price, bottom, fromIdx: st.p1.idx, dir: 1, mitigated: false, detail: "Lecture 7: highest bullish close se highest wick tak — wick-only, body shamil nahi (MB par doji ho to bhi closing + wick, Lecture 18)" };
   }
-  let lb = 1 / 0, lbC = null;
+  let lb = 1 / 0;
   for (const c of leg)
-    if (bear(c) && c.c < lb) { lb = c.c; lbC = c; }
+    if (bear(c) && c.c < lb) lb = c.c;
   if (lb === 1 / 0)
     return null;
-  return { kind: "MB", label: "Mitigation Block (1)", top: Math.max((leg.find(c=>Math.abs(c.l-st.p1.price)<0.01)||cs[st.p1.idx]).c, st.p1.price), bottom: st.p1.price, fromIdx: st.p1.idx, dir: -1, mitigated: false, detail: "Lecture 7: lowest bearish close se lowest wick tak — wick-only, body shamil nahi (doji ho to wick-to-wick, Lecture 26)" };
+  const top = Math.max(lb, st.p1.price);
+  return { kind: "MB", label: "Mitigation Block (1)", top, bottom: st.p1.price, fromIdx: st.p1.idx, dir: -1, mitigated: false, detail: "Lecture 7: lowest bearish close se lowest wick tak — wick-only, body shamil nahi (MB par doji ho to bhi closing + wick, Lecture 18)" };
 }
 function zoneAt2(cs, st) {
   if (!st.p1 || !st.p2 || st.bosIdx == null)
@@ -906,7 +956,7 @@ function zoneAt2(cs, st) {
       kind: "ZONE2",
       label: "Area of 2 (Protected Low)",
       top: isDoji(lb) ? lb.h : lb.o,
-      bottom: Math.min(...cs.slice(segStart + seg.indexOf(lb), st.bosIdx + 1).map((c) => c.l)),
+      bottom: Math.max(Math.min(...cs.slice(segStart + seg.indexOf(lb), st.bosIdx + 1).map((c) => c.l)), st.p2.price), // sweep wick protected low se neeche zone nahi barhayegi
       fromIdx: st.p2.idx,
       dir: 1,
       mitigated: false,
@@ -922,7 +972,7 @@ function zoneAt2(cs, st) {
   return {
     kind: "ZONE2",
     label: "Area of 2 (Protected High)",
-    top: Math.max(...cs.slice(segStart + seg.indexOf(hb), st.bosIdx + 1).map((c) => c.h)),
+    top: Math.min(Math.max(...cs.slice(segStart + seg.indexOf(hb), st.bosIdx + 1).map((c) => c.h)), st.p2.price), // sweep wick protected high se upar zone nahi barhayegi
     bottom: isDoji(hb) ? hb.l : hb.o,
     fromIdx: st.p2.idx,
     dir: -1,
@@ -1000,6 +1050,7 @@ function analyze(cs, htfZones = [], opts = {}) {
       sub.events = [...extEvents, ...sub.events];
       sub.lastEvent = sub.events[sub.events.length - 1] || null;
       sub.bosCount = Math.max(2, sub.bosCount + 1);
+      sub.bosSinceMss = Math.max(2, (sub.bosSinceMss || 0) + 1);
       if (sub.structureInfo) {
         sub.structureInfo.external = extMss ? { kind: extMss.kind, idx: extMss.idx, fromIdx: extMss.fromIdx, price: extMss.price, dir: extMss.dir, degree: "external", label: extMss.label + " (external)" } : sub.structureInfo.external;
         sub.structureInfo.internal = { active: true, dir: s, degree: "internal", label: "1(i)-2(i)-3(i)", p1: sub.p1, p2: sub.p2, p3: sub.p3 };
@@ -2322,6 +2373,6 @@ function sampleCandles() {
 }
 const round2 = (x) => Math.round(x * 100) / 100;
 
-global.SBTEngine = { analyze, tradeOutcome, classifyAdvance, detectAdvance, findPDArrays, firstUnsweptInducement, htfZonesFor, inducementSweepIdx, isDoji, levelActionNotes, mbZone, mssLevels, MSS_RISK_NOTE, retracementAt, sampleCandles, scanHistory, structureDirection, styleGuidance, TRADING_STYLES, zoneAt2, annotateValidInvalid, classifyBetween12, scoreFundamentals, vixRiskEnvironment, inflationPolicy, bondYield, cotInfo, momentumExhaustion, tradePlanCheck, B_GRADE_RISK_NOTE, H2_NOTE, VALID_INVALID_NOTE, FUNDAMENTALS_NOTE, COT_NOTE, MOMENTUM_NOTE, TRADE_PLAN_NOTE, FUNDAMENTAL_FACTORS };
+global.SBTEngine = { analyze, trackStructure, tradeOutcome, classifyAdvance, detectAdvance, findPDArrays, firstUnsweptInducement, htfZonesFor, inducementSweepIdx, isDoji, levelActionNotes, mbZone, mssLevels, MSS_RISK_NOTE, retracementAt, sampleCandles, scanHistory, structureDirection, styleGuidance, TRADING_STYLES, zoneAt2, annotateValidInvalid, classifyBetween12, scoreFundamentals, vixRiskEnvironment, inflationPolicy, bondYield, cotInfo, momentumExhaustion, tradePlanCheck, B_GRADE_RISK_NOTE, H2_NOTE, VALID_INVALID_NOTE, FUNDAMENTALS_NOTE, COT_NOTE, MOMENTUM_NOTE, TRADE_PLAN_NOTE, FUNDAMENTAL_FACTORS };
 if (typeof module !== "undefined" && module.exports) module.exports = global.SBTEngine;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -371,7 +371,7 @@ async function fetchCandlesFor(tf,feed,force,ttlSec){
       result={cs,source:'Yahoo '+curSymbol[5]+' fallback (Exness feed sirf XAU/USD ke liye hai)',fallback:true,basis:'yahoo-'+curSymbol[0]};
     }else{
       const cs=await fetchExnessCandles(tf);
-      result={cs,source:'Exness XAUUSD (demo account feed)',fallback:false,basis:'exness-XAUUSD'};
+      result={cs,source:'Exness XAUUSD (demo account feed)'+((tf==='M15'||tf==='H2'||tf==='W1')?' — '+tf+' Exness candles se aggregated hai (API ye timeframe direct nahi deti)':''),fallback:false,basis:'exness-XAUUSD'};
     }
   }else if(feed==='twelvedata'){
     try{const cs=await fetchTwelveData(tf,force);
@@ -1495,7 +1495,7 @@ async function loadAutoFundamentals(force){
   try{const cache=JSON.parse(localStorage.getItem('autoFund')||'null');if(!force&&cache&&cache.fields&&Date.now()-cache.t<3600000){out.innerHTML=cache.html;chatFundText=cache.html.replace(/<br\s*\/?>/g,'\n').replace(/<[^>]+>/g,'');applyFundFields(cache.fields);return;}}catch(e){}
   out.innerHTML='Live data aa raha hai…';
   const enc=encodeURIComponent;
-  const [vixT,tnxT,dxyT,cotT,oiT,cpiT,payT,unrT,clmT,retT,sentT,newsT]=await Promise.all([
+  const [vixT,tnxT,dxyT,cotT,oiT,cpiT,payT,unrT,clmT,retT,sentT,newsT,vixF,tnxF,dxyF]=await Promise.all([
     fundFetch('https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX?range=5d&interval=1d'),
     fundFetch('https://query1.finance.yahoo.com/v8/finance/chart/%5ETNX?range=5d&interval=1d'),
     fundFetch('https://query1.finance.yahoo.com/v8/finance/chart/DX-Y.NYB?range=5d&interval=1d'),
@@ -1507,9 +1507,16 @@ async function loadAutoFundamentals(force){
     fundFetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=ICSA&cosd=2025-06-01'),
     fundFetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=RSAFS&cosd=2025-01-01'),
     fundFetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=UMCSENT&cosd=2025-01-01'),
-    fundFetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json')
+    fundFetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json'),
+    // Yahoo 429/rate-limit par FRED fallback (16 Dec audit: Yahoo proxy 429 de raha tha)
+    fundFetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=VIXCLS&cosd='+new Date(Date.now()-90*864e5).toISOString().slice(0,10)),
+    fundFetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10&cosd='+new Date(Date.now()-90*864e5).toISOString().slice(0,10)),
+    fundFetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DTWEXBGS&cosd='+new Date(Date.now()-90*864e5).toISOString().slice(0,10))
   ]);
-  const vix=yahooLast(vixT),tnx=yahooLast(tnxT),dxy=yahooLast(dxyT);
+  let vix=yahooLast(vixT),tnx=yahooLast(tnxT),dxy=yahooLast(dxyT);let dxyLabel='Dollar Index (DXY)';
+  if(!vix){const f=fredLast(vixF);if(f)vix={v:f.v,prev:f.prev};}
+  if(!tnx){const f=fredLast(tnxF);if(f)tnx={v:f.v,prev:f.prev};}
+  if(!dxy){const f=fredLast(dxyF);if(f){dxy={v:f.v,prev:f.prev};dxyLabel='Dollar Index (FRED broad, DXY ka qareebi badal)';}}
   let cot=null;try{const a=JSON.parse(cotT);if(a&&a[0]){const L=+a[0].noncomm_positions_long_all,S=+a[0].noncomm_positions_short_all;const pL=a[1]?+a[1].noncomm_positions_long_all:null,pS=a[1]?+a[1].noncomm_positions_short_all:null;cot={date:(a[0].report_date_as_yyyy_mm_dd||'').slice(0,10),long:L,short:S,net:L-S,prevNet:(pL!=null&&pS!=null)?pL-pS:null,oi:+a[0].open_interest_all,oiChange:+a[0].change_in_open_interest_all};}}catch(e){}
   let oi=null;try{const j=JSON.parse(oiT);if(j.data&&j.data[0])oi={usd:+j.data[0].oiUsd,ccy:+j.data[0].oiCcy};}catch(e){}
   const cpi=fredLast(cpiT),pay=fredLast(payT),unr=fredLast(unrT),clm=fredLast(clmT),ret=fredLast(retT),sent=fredLast(sentT);
@@ -1542,7 +1549,7 @@ if(cot){document.getElementById('cotLong').value=cot.long;document.getElementByI
   let html='';
   html+='<b>Risk Environment:</b> '+(vix?('VIX '+vix.v.toFixed(2)+' — '+(vix.v>20?'<span class="red">20 se upar, fear / Risk Off</span>':'20 se neeche, confidence / Risk On')+' (Lecture 30)'):'VIX data nahi aaya')+'<br>';
   html+='<b>US10Y Yield:</b> '+(tnx?(tnx.v.toFixed(2)+'%'+(tnx.prev!=null?' ('+(tnx.v>=tnx.prev?'upar':'neeche')+' kal se) — yield upar = dollar strong, gold par pressure (Lecture 32)':'')):'data nahi aaya')+'<br>';
-  html+='<b>Dollar Index (DXY):</b> '+(dxy?dxy.v.toFixed(2)+(dxy.prev!=null?' ('+(dxy.v>=dxy.prev?'strong':'weak')+' kal se)':''):'data nahi aaya')+'<br>';
+  html+='<b>'+dxyLabel+':</b> '+(dxy?dxy.v.toFixed(2)+(dxy.prev!=null?' ('+(dxy.v>=dxy.prev?'strong':'weak')+' kal se)':''):'data nahi aaya')+'<br>';
   if(cot)html+='<b>COT Gold (CFTC, '+cot.date+' report, Friday release lag):</b> Non-Commercial Long '+fmt(cot.long)+', Short '+fmt(cot.short)+', <b>Net '+(cot.net>=0?'+':'')+fmt(cot.net)+'</b>'+(cot.prevNet!=null?' (pichli report '+(cot.prevNet>=0?'+':'')+fmt(cot.prevNet)+', change '+(cot.net-cot.prevNet>=0?'+':'')+fmt(cot.net-cot.prevNet)+' — '+(cot.net>cot.prevNet?'accumulation barh rahi hai':'distribution/profit taking')+')':'')+'<br><b>COMEX Open Interest:</b> '+fmt(cot.oi)+' contracts (change '+(cot.oiChange>=0?'+':'')+fmt(cot.oiChange)+')<br>';
   if(!cot)html+='<b>COT Gold / COMEX Open Interest:</b> data abhi nahi aaya (feed slow) — auto dobara try hoga, ya Refresh dabao<br>';
   if(oi)html+='<b>OKX Gold Open Interest:</b> $'+(oi.usd/1e6).toFixed(1)+'M ('+fmt(oi.ccy)+' oz) — OI barhna = nayi positions, girna = positions band ho rahi hain<br>';

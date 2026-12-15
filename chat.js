@@ -1,4 +1,4 @@
-// SBT Umair Chat — jawab SIRF Hamza SBT Lectures 1-33 ke knowledge aur
+// SBT Umair Chat — jawab SIRF SBT Lectures 1-33 ke knowledge aur
 // app ke live analysis (engine) se. Net/general knowledge se kuch nahi.
 // Jo lectures me nahi parhaya gaya, wazeh kehna hai. Signal/guarantee nahi.
 (function (global) {
@@ -92,7 +92,7 @@ function biasAnswer(tf,a,ctx){
 function answerChat(question,ctx){
  ctx=ctx||{};const q=norm(question);
  if(!q)return "Sawal likho — maslan: \"M30 par bias shift hua hai ya abhi bearish hai?\" ya \"Model 7B kya hai?\"";
- if(/^(salam|assalam|hello|hi|hey)/.test(q))return "Wa alaikum assalam Umair. Main sirf Hamza SBT Lectures 1-33 ke knowledge aur app ke live analysis se jawab deta hun. Poochho maslan: M30 bias, active trades, koi model, ya fundamentals ka haal.";
+ if(/^(salam|assalam|hello|hi|hey)/.test(q))return "Wa alaikum assalam Umair. Main sirf SBT Lectures 1-33 ke knowledge aur app ke live analysis se jawab deta hun. Poochho maslan: M30 bias, active trades, koi model, ya fundamentals ka haal.";
  const analyses=ctx.analyses||{};
  const tf=detectTF(q,ctx.tf||"H1");
  const a=analyses[tf]||null;
@@ -143,7 +143,7 @@ function answerChat(question,ctx){
    if(score>bestScore){bestScore=score;best=k;}
  });
  if(best&&bestScore>=4)return best[1];
- return "Ye baat Hamza SBT Lectures 1-33 me nahi parhayi gayi, is liye main apni taraf se ya net se jawab nahi dunga. Lectures ke andar ka sawal poochho — maslan kisi timeframe ka bias, active/forming setups, koi model (1-10), BoS/MSS, inducement, fib, risk, COT ya fundamentals.";
+ return "Ye baat SBT Lectures 1-33 me nahi parhayi gayi, is liye main apni taraf se ya net se jawab nahi dunga. Lectures ke andar ka sawal poochho — maslan kisi timeframe ka bias, active/forming setups, koi model (1-10), BoS/MSS, inducement, fib, risk, COT ya fundamentals.";
 }
 global.SBTChat={answerChat,KB,detectTF};
 if(typeof module!=="undefined"&&module.exports)module.exports={answerChat,KB,detectTF};
