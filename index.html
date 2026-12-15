@@ -245,7 +245,7 @@ document.getElementById('tabs').innerHTML=tabs.map(t=>`<button data-t="${t[0]}" 
 let curTab='chart';function tabVisible(id){const e=document.getElementById('tab-'+id);return e&&!e.classList.contains('hidden');}
 function showTab(id){curTab=id;tabs.forEach(t=>{document.getElementById('tab-'+t[0]).classList.toggle('hidden',t[0]!==id);
 document.querySelector(`[data-t="${t[0]}"]`).classList.toggle('on',t[0]===id);});
-setTimeout(()=>{if(curTab!==id)return;if(id==='active'&&typeof renderSetups==='function')renderSetups();if(id==='alerts'){renderNotifPermStatus();renderAlertLog();}if(id==='news')loadNews(false);if(id==='fund')loadAutoFundamentals(false);if(id==='history'&&typeof renderHistory==='function')renderHistory(true);if(id==='chat')initChat();},30);}
+setTimeout(()=>{if(curTab!==id)return;if(id==='active'&&typeof renderSetups==='function')renderSetups();if(id==='alerts'){renderNotifPermStatus();renderAlertLog();}if(id==='news')loadNews(false);if(id==='fund')loadAutoFundamentals(true);if(id==='history'&&typeof renderHistory==='function')renderHistory(true);if(id==='chat')initChat();},30);}
 showTab('chart');
 document.getElementById('tfBtns').innerHTML=Object.keys(TFS).map(t=>`<button data-tf="${t}" onclick="setTF('${t}')">${t}</button>`).join('');
 function setTF(t){curTF=t;viewOffset=0;htfZones=[];htfRespect=[];document.querySelectorAll('[data-tf]').forEach(b=>b.classList.toggle('on',b.dataset.tf===t));loadCandles(false);}
@@ -995,6 +995,7 @@ function shortText(t,max){
   const dot=cut.lastIndexOf('. ');
   return (dot>60?cut.slice(0,dot+1):cut.trim()+'…')+' (tafseel neeche dropdown me)';
 }
+function toggleBell(id){try{let b=JSON.parse(localStorage.getItem('sbtBells')||'{}');b[id]=!b[id];localStorage.setItem('sbtBells',JSON.stringify(b));if(b[id]&&window.Notification&&Notification.permission==='default')Notification.requestPermission();renderSetups();}catch(e){}}
 function setupCard(s){
   const tf=s._tf||curTF;
   const buy=s.dir===1;
