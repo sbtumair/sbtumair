@@ -249,7 +249,7 @@ setTimeout(()=>{if(curTab!==id)return;if(id==='active'&&typeof renderSetups==='f
 showTab('chart');
 document.getElementById('tfBtns').innerHTML=Object.keys(TFS).map(t=>`<button data-tf="${t}" onclick="setTF('${t}')">${t}</button>`).join('');
 function setTF(t){curTF=t;viewOffset=0;htfZones=[];htfRespect=[];document.querySelectorAll('[data-tf]').forEach(b=>b.classList.toggle('on',b.dataset.tf===t));loadCandles(false);}
-async function loadSpot(){if(curSymbol[0]!=='XAU/USD')return;try{let r=await fetch('https://api.gold-api.com/price/XAU');let j=await r.json();spot=j.price;
+async function loadSpot(){if(curSymbol[0]!=='XAU/USD')return;try{if(curFeed==='exness'){spot=await exnessLivePrice();}else{let r=await fetch('https://api.gold-api.com/price/XAU');let j=await r.json();spot=j.price;}
 document.getElementById('spot').textContent=fmtPrice(spot);updateLivePriceEls();}catch(e){}}
 const OAGRAN={M5:'M5',M15:'M15',M30:'M30',H1:'H1',H2:'H2',H4:'H4',D1:'D',W1:'W'};
 const TDINT={M5:'5min',M15:'15min',M30:'30min',H1:'1h',H2:'2h',H4:'4h',D1:'1day',W1:'1week'};
@@ -341,18 +341,38 @@ return cleanCandles(all);}
 let feedCache={}; // feed|tf -> {cs,source,fallback,basis,at} — feed switch par cache, force-fetch nahi
 let loadSeq=0; // race guard: purani load ka result nayi load ko overwrite nahi karega
 let isFallback=false,lastBasis='';
+async function fetchExnessCandles(tf){
+  const tfMap={M5:'M5',M15:'M15',M30:'M30',H1:'H1',H2:'H2',H4:'H4',D1:'D1',W1:'W1'};
+  let rr=null,lastErr=null;
+  for(let att=0;att<4;att++){try{rr=await fetch('/api/exness?tf='+(tfMap[tf]||'H1')+'&symbol=XAUUSD');if(rr.ok)break;}catch(e){lastErr=e;}await new Promise(r=>setTimeout(r,1500*(att+1)));}
+  if(!rr||!rr.ok)throw lastErr||new Error('exness');
+  const jj=await rr.json();const arr=jj.candles||jj.data||jj;
+  return arr.map(c=>({t:Math.floor(new Date(c.time).getTime()/1000),o:c.open,h:c.high,l:c.low,c:c.close,v:c.volume||0}));
+}
+let exnessLiveCache={at:0,price:null};
+async function exnessLivePrice(){
+  // API kabhi kabhi 404 deta hai (live verify 15 Dec) — 15s cache, fail ho
+  // to aakhri price qaim rahegi, live price gayab nahi hogi.
+  if(exnessLiveCache.price!=null&&Date.now()-exnessLiveCache.at<15000)return exnessLiveCache.price;
+  try{const cs=await fetchExnessCandles('M5');if(cs.length){exnessLiveCache={at:Date.now(),price:cs[cs.length-1].c};return exnessLiveCache.price;}}catch(e){}
+  return exnessLiveCache.price;
+}
 async function fetchCandlesFor(tf,feed,force,ttlSec){
   const key=feed+'|'+curSymbol[0]+'|'+tf;
   const cached=feedCache[key];
   if(!force&&cached&&(Date.now()-cached.at)<(ttlSec||25)*1000&&!cacheStale(cached.cs,tf))return cached;
   let result=null;
   if(feed==='exness'){
-    const tfMap={M5:'M5',M15:'M15',M30:'M30',H1:'H1',H2:'H2',H4:'H4',D1:'D1',W1:'W1'};
-    let rr=null,lastErr=null;for(let att=0;att<4;att++){try{rr=await fetch('/api/exness?tf='+(tfMap[tf]||'H1')+'&symbol=XAUUSD');if(rr.ok)break;}catch(e){lastErr=e;}await new Promise(r=>setTimeout(r,1500*(att+1)));}if(!rr||!rr.ok)throw lastErr||new Error('exness');
-    const jj=await rr.json();
-    const arr=jj.candles||jj.data||jj;
-    const cs=arr.map(c=>({t:Math.floor(new Date(c.time).getTime()/1000),o:c.open,h:c.high,l:c.low,c:c.close,v:c.volume||0}));
-    result={cs,source:'Exness XAUUSD (demo account feed)',fallback:false,basis:'exness-XAUUSD'};
+    // Exness feed sirf XAUUSD ke liye pinned hai — doosra symbol select ho to
+    // chupke se XAU candles us symbol ke naam par NAHI dikhayenge, labeled
+    // fallback chalega.
+    if(curSymbol[0]!=='XAU/USD'){
+      const cs=await fetchFallback(tf);
+      result={cs,source:'Yahoo '+curSymbol[5]+' fallback (Exness feed sirf XAU/USD ke liye hai)',fallback:true,basis:'yahoo-'+curSymbol[0]};
+    }else{
+      const cs=await fetchExnessCandles(tf);
+      result={cs,source:'Exness XAUUSD (demo account feed)',fallback:false,basis:'exness-XAUUSD'};
+    }
   }else if(feed==='twelvedata'){
     try{const cs=await fetchTwelveData(tf,force);
       result={cs,source:'TwelveData '+curSymbol[0]+' ('+curSymbol[2]+')',fallback:false,basis:'twelvedata-'+curSymbol[0]};}
@@ -508,7 +528,7 @@ function analyzeAndRender(){
   const a=SBTEngine.analyze(analysisCs,zones,{tf:curTF,dailyDir:dailyRespect?dailyRespect.dir:null,h1Dir:h1Respect?h1Respect.dir:null,h4Dir:h4Respect?h4Respect.dir:null});
   a.cs=cs;a.formingCandle=!!forming;analysis=a;
   try{levelInfo=SBTEngine.levelActionNotes(a,curTF,zones);}catch(e){levelInfo={chartZones:[],notes:[]};}
-  renderHtfInfo();renderStructureSummary();draw();if(tabVisible('active'))renderSetups();else if(analysis&&analysis.setups){analysis.setups.forEach(s=>maybeAlert(s,curTF));updateWatchFor(curTF,analysis.setups,analysis.cs||candles);}
+  renderHtfInfo();renderStructureSummary();draw();scanAllActive();if(tabVisible('active'))renderSetups();else if(analysis&&analysis.setups){analysis.setups.forEach(s=>maybeAlert(s,curTF));updateWatchFor(curTF,analysis.setups,analysis.cs||candles);}
 }
 function renderHtfInfo(){
   const el=document.getElementById('htfInfo');if(!el||!analysis)return;
@@ -670,7 +690,7 @@ dotted(a.fibTargets.ext200,'#c084fc','Fib 200%',plotW*0.55);}
 let latest={};
 (a.events||[]).forEach(ev=>{latest[ev.kind==='BoS'?'BoS':'MSS']=ev;});
 let drawEvents=[];
-if(latest.MSS&&latest.MSS.idx>=cs.length+off-60)drawEvents.push(latest.MSS); // MSS sirf five waves complete / confirm par // purana MSS chart par nahi, sirf current structure ka
+// MSS label sirf five waves complete par (Lecture 5)
 if(latest.BoS)drawEvents.push(latest.BoS);
 (showMark.events?drawEvents:drawEvents.filter(ev=>ev.kind==='MSS')).forEach(ev=>{
   let ei=ev.idx-off,fi=(ev.fromIdx!=null?ev.fromIdx:ev.idx)-off;
@@ -947,9 +967,12 @@ function maybeAlert(s,tf){
     // Entry bohat purani ho (app dair se khuli, trade pehle se chal rahi hai)
     // to late notification spam nahi — card ACTIVE section me dikhega.
     const testMs=s._testT!=null?(s._testT<1e12?s._testT*1000:s._testT):null;
-    if(testMs!=null&&Date.now()-testMs>3*(TFPERIOD[tf]||3600)*1000)return;
+    const bell=migrateBell(s,tf);
+    // Bell laga setup ACTIVE ho to notification lazmi jayegi — purani-entry
+    // suppression bell walay setup par lagu nahi hogi.
+    if(!bell&&testMs!=null&&Date.now()-testMs>3*(TFPERIOD[tf]||3600)*1000)return;
     if(s.entry==null||s.sl==null||s.tp1==null)return; // TP/SL dash wali ACTIVE notification kabhi nahi
-    notifyStage(s,'active','SBT Umair — 🟢 ACTIVE setup ('+tf+')',
+    notifyStage(s,'active','SBT Umair — '+(bell?'🔔 ':'')+'🟢 ACTIVE setup ('+tf+')',
       setupHead(s,tf)+' ACTIVE confirm ho gaya — testing candle zone test kar chuki, paar body close nahi hui. '
       +'Entry '+fmt(s.entry)+' SL '+fmt(s.sl)+' TP '+fmt(s.tp1)+(s.tpEstimate?' (ESTIMATE — "3" abhi confirm nahi)':'')
       +(s.fibLow!=null?' Fib141 '+fmt(s.fibLow):'')
@@ -995,13 +1018,36 @@ function shortText(t,max){
   const dot=cut.lastIndexOf('. ');
   return (dot>60?cut.slice(0,dot+1):cut.trim()+'…')+' (tafseel neeche dropdown me)';
 }
+function loadBells(){try{return JSON.parse(localStorage.getItem('sbtBells')||'{}');}catch(e){return{};}}
+function bellOn(s,tf){
+  // Bell FORMING par lagti hai; ACTIVE honay par zone halka sa shift ho sakta
+  // hai is liye identity exact na mile to wohi feed/symbol/tf/model/dir aur
+  // qareebi zone (2.0 ke andar) wali bell bhi wohi setup mani jayegi.
+  const bells=loadBells();const id=setupIdentity(s,tf);
+  if(bells[id])return true;
+  const parts=id.split('|');const zone=s.zone?[Math.min(s.zone.bottom,s.zone.top),Math.max(s.zone.bottom,s.zone.top)]:null;
+  if(!zone)return false;
+  return Object.keys(bells).some(k=>{
+    if(!bells[k])return false;const q=k.split('|');
+    if(q.length<6||q[0]!==parts[0]||q[1]!==parts[1]||q[2]!==parts[2]||q[3]!==parts[3]||q[4]!==parts[4])return false;
+    const z=q[5].split('-').map(x=>parseFloat(x)/10);
+    return z.length===2&&Math.abs(z[0]-zone[0])<=2&&Math.abs(z[1]-zone[1])<=2;
+  });
+}
+function migrateBell(s,tf){
+  // ACTIVE par bell nayi identity par bhi likh do taake card/background
+  // dono par 🔔 qaim rahe.
+  if(!bellOn(s,tf))return false;
+  try{const b=loadBells();b[setupIdentity(s,tf)]=true;localStorage.setItem('sbtBells',JSON.stringify(b));}catch(e){}
+  return true;
+}
 function toggleBell(id){try{let b=JSON.parse(localStorage.getItem('sbtBells')||'{}');b[id]=!b[id];localStorage.setItem('sbtBells',JSON.stringify(b));if(b[id]&&window.Notification&&Notification.permission==='default')Notification.requestPermission();renderSetups();}catch(e){}}
 function setupCard(s){
   const tf=s._tf||curTF;
   const buy=s.dir===1;
   const badgeCls=s.status==='ACTIVE'?'active':s.status==='FORMING'?'forming':'blocked';
   const banner=s.status==='ACTIVE'?'🟢 ACTIVE — trade chal rahi hai':s.status==='FORMING'?'🟡 FORMING — abhi trade NAHI leni, setup ban raha hai':s.status==='CLOSED'?'✅ TRADE KHATAM — '+esc(s.outcome||'setup expire'):'🔴 BLOCKED — trade nahi leni';
-  let html='<div class="card" data-setup-id="'+esc(setupIdentity(s,tf))+'"><div class="statusBanner '+badgeCls+'">'+banner+(s.status==='FORMING'?' <button onclick="toggleBell(\''+setupIdentity(s,tf)+'\')" style="font-size:18px;background:none;border:none;cursor:pointer">'+((JSON.parse(localStorage.getItem('sbtBells')||'{}')[setupIdentity(s,tf)])?'🔔':'🔕')+'</button>':'')+'</div>'
+  let html='<div class="card" data-setup-id="'+esc(setupIdentity(s,tf))+'"><div class="statusBanner '+badgeCls+'">'+banner+((s.status==='FORMING'||s.status==='ACTIVE')?' <button title="Bell: ACTIVE honay par notification" onclick="toggleBell(\''+setupIdentity(s,tf)+'\')" style="font-size:18px;background:none;border:none;cursor:pointer">'+(bellOn(s,tf)?'🔔':'🔕')+'</button>':'')+'</div>'
     +'<div class="row"><span>'+esc(curSymbol[0])+' live price</span><b class="liveNow" style="color:#fbbf24;font-size:17px">'+(spot?fmtPrice(spot):'—')+'</b></div>'
     +'<span class="badge '+badgeCls+'">'+s.status+'</span> '
     +'<b class="'+(buy?'buy':'sell')+'">'+(buy?'BUY':'SELL')+'</b> '
@@ -1069,7 +1115,7 @@ const TRADE_TFS=['M5','M15','M30','H1','H2','H4','D1','W1'];
 async function scanAllActive(){
   const key=curFeed+'|'+curSymbol[0];
   if(allActiveScanning)return;
-  if(allActiveScanKey===key&&Date.now()-allActiveScanAt<120000)return;
+  if(allActiveScanKey===key&&Date.now()-allActiveScanAt<45000)return;
   allActiveScanning=true;
   const found=[];const foundClosed=[];const foundForming=[];const summary={};
   try{
@@ -1078,7 +1124,7 @@ async function scanAllActive(){
       if(tf===curTF)continue;
       if(key!==curFeed+'|'+curSymbol[0])return;
       try{
-        const res=await fetchCandlesFor(tf,curFeed,false,900);
+        const res=await fetchCandlesFor(tf,curFeed,false,curFeed==='exness'?60:900);
         let cs=res.cs.slice(-400);
         const lastC=cs[cs.length-1];
         const forming=lastC&&Date.now()/1000<lastC.t+(TFPERIOD[tf]||3600)&&Date.now()/1000>=lastC.t;
@@ -1134,7 +1180,7 @@ function buildWatch(ss,tf,csForTf){
     const spec=s.confirmSpec||null;
     const period=TFPERIOD[tf]||3600;
     return {
-      id:setupIdentity(s,tf),
+      id:setupIdentity(s,tf),feed:curFeed,bell:bellOn(s,tf),
       symbol:curSymbol[0],tf:tf,model:s.model,dir:s.dir,status:s.status,
       zoneBottom:Math.min(s.zone.bottom,s.zone.top),zoneTop:Math.max(s.zone.bottom,s.zone.top),
       nearDist:tf===curTF?nearDistance(s):Math.max(Math.abs(s.zone.top-s.zone.bottom)*0.5,1),
@@ -1184,7 +1230,13 @@ function renderSetups(){
   const curAct=ss.filter(s=>s.status==='ACTIVE');
   const seen=new Set(curAct.map(s=>setupIdentity(s,curTF)));
   const otherAct=allActiveTrades.filter(s=>s._tf!==curTF&&!seen.has(setupIdentity(s,s._tf)));
-  const act=curAct.concat(otherAct);
+  const tfRankA={M5:0,M15:1,M30:2,H1:3,H2:3.5,H4:4,D1:5,W1:6};
+  const actByKey={};
+  curAct.concat(otherAct).forEach(s=>{
+    const k=[s.model,s.dir,s.entry!=null?s.entry.toFixed(1):'',s.sl!=null?s.sl.toFixed(1):'',s.tp1!=null?s.tp1.toFixed(1):''].join('|');
+    if(!actByKey[k]||(tfRankA[s._tf||curTF]||0)>(tfRankA[actByKey[k]._tf||curTF]||0))actByKey[k]=s;
+  });
+  const act=Object.values(actByKey);
   const form=ss.filter(s=>s.status==='FORMING'),
         blk=ss.filter(s=>s.status==='BLOCKED'||s.status==='INVALID');
   let html='<div class="card"><b>'+esc(curSymbol[0])+' — '+esc(curSymbol[1])+' Trades</b><div class="small">ACTIVE trades har timeframe se aati hain. FORMING sirf selected timeframe ('+curTF+') ki hai.</div></div>';
@@ -1202,7 +1254,7 @@ function renderSetups(){
   const otherForm=allFormingTrades.filter(x=>x._tf!==curTF);
   if(otherForm.length){
     html+='<div class="card"><b>FORMING — baqi timeframes</b><div class="small">Tap karke us timeframe ki poori card dekho.</div>'
-      +otherForm.map(x=>'<div class="row" style="cursor:pointer" data-setup-id="'+esc(setupIdentity(x,x._tf))+'" onclick="setTF(\''+x._tf+'\')"><span><span class="badge forming">FORMING</span> <b class="'+(x.dir===1?'buy':'sell')+'">'+(x.dir===1?'BUY':'SELL')+'</b> '+esc(x.model)+'</span><span class="badge" style="background:#713f12;color:#fde68a">'+x._tf+'</span></div>').join('')
+      +otherForm.map(x=>'<div class="row" data-setup-id="'+esc(setupIdentity(x,x._tf))+'"><span style="cursor:pointer" onclick="setTF(\''+x._tf+'\')"><span class="badge forming">FORMING</span> <b class="'+(x.dir===1?'buy':'sell')+'">'+(x.dir===1?'BUY':'SELL')+'</b> '+esc(x.model)+'<br><span class="sub">'+esc(shortText(x.completion||x.reason,140))+'</span></span><span><button title="Bell: ACTIVE honay par notification" onclick="toggleBell(\''+setupIdentity(x,x._tf)+'\')" style="font-size:18px;background:none;border:none;cursor:pointer">'+(bellOn(x,x._tf)?'🔔':'🔕')+'</button> <span class="badge" style="background:#713f12;color:#fde68a">'+x._tf+'</span></span></div>').join('')
       +'</div>';
   }
   html+=finishedTradesHtml(ss.filter(s=>s.status==='CLOSED').concat(allClosedTrades));
@@ -1247,15 +1299,8 @@ async function loadHTF(seq,tf,feed,mainBasis){
   for(const [htf,label] of defs){
     if(seq!==loadSeq)return;
     if(htf===tf)continue;
-    // TwelveData budget guard
-    if(feed==='exness'){
-    const tfMap={M5:'M5',M15:'M15',M30:'M30',H1:'H1',H2:'H2',H4:'H4',D1:'D1',W1:'W1'};
-    let rr=null,lastErr=null;for(let att=0;att<4;att++){try{rr=await fetch('/api/exness?tf='+(tfMap[tf]||'H1')+'&symbol=XAUUSD');if(rr.ok)break;}catch(e){lastErr=e;}await new Promise(r=>setTimeout(r,1500*(att+1)));}if(!rr||!rr.ok)throw lastErr||new Error('exness');
-    const jj=await rr.json();
-    const arr=jj.candles||jj.data||jj;
-    const cs=arr.map(c=>({t:Math.floor(new Date(c.time).getTime()/1000),o:c.open,h:c.high,l:c.low,c:c.close,v:c.volume||0}));
-    result={cs,source:'Exness XAUUSD (demo account feed)',fallback:false,basis:'exness-XAUUSD'};
-  }else if(feed==='twelvedata'){
+    // TwelveData budget guard (Exness par koi credit limit nahi, seedha fetch)
+    if(feed==='twelvedata'){
       const cached=feedCache[feed+'|'+curSymbol[0]+'|'+htf]||tdCache[curSymbol[0]+'|'+htf];
       if(!cached&&tdCreditsToday()>=750)continue;
       const recent=tdFetchTimes.filter(t=>Date.now()-t<60000).length;
@@ -1561,7 +1606,8 @@ let lastTickAt=0,lastAnalyzeAt=0,lastRolloverT=0;
 async function tick(){let now=Date.now();if(now-lastTickAt<2500)return;lastTickAt=now;
 let price=null;
 try{
-if(curSymbol[4]&&(curFeed==='okx'||curSymbol[2]==='Crypto')){let j=JSON.parse(await fetchTextTimeout('https://www.okx.com/api/v5/market/ticker?instId='+curSymbol[4],6000));if(j.data&&j.data[0])price=+j.data[0].last;}
+if(curFeed==='exness'&&curSymbol[0]==='XAU/USD'){price=await exnessLivePrice();}
+else if(curSymbol[4]&&(curFeed==='okx'||curSymbol[2]==='Crypto')){let j=JSON.parse(await fetchTextTimeout('https://www.okx.com/api/v5/market/ticker?instId='+curSymbol[4],6000));if(j.data&&j.data[0])price=+j.data[0].last;}
 else if(curSymbol[0]==='XAU/USD'||curSymbol[0]==='XAG/USD'){let j=JSON.parse(await fetchTextTimeout('https://api.gold-api.com/price/'+curSymbol[0].slice(0,3),6000));price=j.price;}
 else if(candles.length){price=candles[candles.length-1].c;}
 }catch(e){}
@@ -1570,8 +1616,8 @@ spot=price;document.getElementById('spot').textContent=fmtPrice(spot);updateLive
 // Current candle update sirf wahan jahan tick usi feed ki price hai:
 // OKX ticker = OKX candle, spot tick = TwelveData/OANDA spot candle.
 // Yahoo/FXCM fallback futures hai, spot tick se candle distort hogi — sirf LIVE line.
-let sameBasis=!isFallback&&((curFeed==='okx'&&!!curSymbol[4])||curFeed==='twelvedata'||curFeed==='oanda');
-document.getElementById('spotSrc').textContent=curSymbol[4]&&(curFeed==='okx'||curSymbol[2]==='Crypto')?'live: OKX '+curSymbol[4]:(curSymbol[0]==='XAU/USD'||curSymbol[0]==='XAG/USD'?'live spot: gold-api.com':'last candle price — Refresh par update');
+let sameBasis=!isFallback&&((curFeed==='okx'&&!!curSymbol[4])||curFeed==='twelvedata'||curFeed==='oanda'||(curFeed==='exness'&&curSymbol[0]==='XAU/USD'));
+document.getElementById('spotSrc').textContent=(curFeed==='exness'&&curSymbol[0]==='XAU/USD')?'live: Exness XAUUSD':curSymbol[4]&&(curFeed==='okx'||curSymbol[2]==='Crypto')?'live: OKX '+curSymbol[4]:(curSymbol[0]==='XAU/USD'||curSymbol[0]==='XAG/USD'?'live spot: gold-api.com':'last candle price — Refresh par update');
 let lastC=candles[candles.length-1];
 // Sirf FORMING candle tick se update hogi. Pehle period ke 1.5 guna tak
 // update hota tha, is liye band ho chuki candle ka close/h/l live price se
