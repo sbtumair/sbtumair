@@ -5,8 +5,8 @@ module.exports=async(req,res)=>{
  if(!key||!secret)return res.status(500).json({error:'env missing'});
  const tf=req.query.tf||'H1', sym=req.query.symbol||'XAUUSD';
  const account='17000930107', host='api.exness-api.com';
- const from=Math.floor(Date.now()/1000)-86400*30;
- const path=`/v1/market-data/accounts/${account}/candles?symbol=${sym}&timeframe=${tf}&from=${from}&count=300`;
+ const from=new Date(Date.now()-86400*30*1000).toISOString();
+ const path=`/v1/market-data/accounts/${account}/candles?instrument=${sym}&timeframe=${tf}&from=${encodeURIComponent(from)}&count=300`;
  const ts=Date.now();
  const payload={api_key:key,idempotency_key:'',timestamp:ts,sign_version:1,method:'GET',path,body_hash:b64u(crypto.createHash('sha256').update('').digest())};
  const data=JSON.stringify(payload);
