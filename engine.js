@@ -762,6 +762,14 @@ function trackStructure(cs, opts = {}) {
     ? { p1: st.p3, p2: st.opp, bosPrice: st.p3.price,
         note: `Target "3" ${st.p3.price.toFixed(2)} confirm ho chuka hai — Lecture 24: "3" hit honay ke baad H1/M30/M15/M5 par purana directional ignore, naye BoS/1-2-3 ka wait. Naya minor 1(i) candidate ${st.p3.price.toFixed(2)}, 2(i) candidate (retracement extreme) ${st.opp.price.toFixed(2)} hai. Candle ${st.p3.price.toFixed(2)} ke paar body close karegi to naya BoS confirm hoga aur naya 1(i)/2(i)/MB auto shift ho jayega; wick sweep BoS nahi hai (Lecture 4).` }
     : null;
+  // MSS/MSS(i) ke baad p1/p2/p3 null ho jate hain aur retracement criteria
+  // aane tak chart/panel bilkul khaali (dashes) dikhta tha (M15, 16 Dec).
+  // Impulse extreme ko "1 candidate" ke tor par mark karo — ye confirm shuda
+  // "1" NAHI hai, setup/MB is par nahi banta, sirf marking wazeh rehti hai.
+  st.candidate = (!st.p1 && st.phase === "impulse" && cs[extremeIdx])
+    ? { p1: { price: ext(cs[extremeIdx], st.dir), idx: extremeIdx },
+        note: `Naya structure ban raha hai: "1" candidate ${ext(cs[extremeIdx], st.dir).toFixed(2)} hai — retracement criteria (Lecture 3) aate hi "1" confirm hoga, phir "2" aur BoS par MB/Area of 2 auto mark honge. Tab tak is candidate par koi setup nahi.` }
+    : null;
   st.structureInfo = {
     nextMinor: st.nextMinor,
     external: extMss ? { kind: extMss.kind, idx: extMss.idx, fromIdx: extMss.fromIdx, price: extMss.price, dir: extMss.dir, degree: "external", label: extMss.label + " (external)" } : null,
@@ -2160,6 +2168,7 @@ function analyze(cs, htfZones = [], opts = {}) {
     phase: st.phase,
     opp: st.opp || null,
     nextMinor: st.nextMinor || null,
+    candidate: st.candidate || null,
     p1: st.p1,
     p2: st.p2,
     p3: st.p3,

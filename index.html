@@ -577,6 +577,7 @@ function renderStructureSummary(){try{scanAllActive();}catch(e){}
     +(a.structureInfo?'<br><b>External / Internal (Lecture 5/24):</b> '+(a.structureInfo.external?esc(a.structureInfo.external.label)+' '+fmt(a.structureInfo.external.price)+' par hua tha':'External MSS is data window se peeche hai')+' · Ab '+(a.structureInfo.internal&&a.structureInfo.internal.active?'internal directional <b>1(i)-2(i)-3(i)</b> chal raha hai (chhoti marking)':'main/external <b>1-2-3</b> chal raha hai (capital marking)')+(a.structureInfo.aligned?' · dono align hain':' · <b class="red">align nahi — bias external ke saath hai</b>')+'<br><span class="sub">'+esc(a.structureInfo.followNote)+'</span>':'')
     +'<br>'+(a.structureInfo&&a.structureInfo.internal&&a.structureInfo.internal.active?'1(i): '+fmt(a.p1&&a.p1.price)+' · 2(i): '+fmt(a.p2&&a.p2.price)+' · 3(i): '+fmt(a.p3&&a.p3.price):'1: '+fmt(a.p1&&a.p1.price)+' · 2: '+fmt(a.p2&&a.p2.price)+' · 3: '+fmt(a.p3&&a.p3.price))
     +(a.nextMinor?'<br><b>Auto structure update:</b> <span class="sub">'+esc(a.nextMinor.note)+'</span>':'')
+    +(!a.p1&&a.candidate?'<br><b>Naya structure:</b> <span class="sub">'+esc(a.candidate.note)+'</span>':'')
     +(a.fiveWaves?'<br><b>Five Waves (Lecture 5):</b> '+esc(a.fiveWaves.status):'')
     +'<br>MB (wick-only): '+(a.mb?fmt(a.mb.bottom)+'–'+fmt(a.mb.top):'—')
     +' · Area of 2: '+(a.zone2?fmt(a.zone2.bottom)+'–'+fmt(a.zone2.top):'—')
@@ -715,7 +716,7 @@ x.fillRect(cx-Math.max(2,bw*0.32),y1,Math.max(4,bw*0.64),Math.max(2,y2-y1));});
 // Five Waves opposite side marking (Lecture 5 ABCDE = 1-2-3-4-5): correction
 // ki har wave point label + line, banti hui wave dashed. Pehle waveLegs engine
 // me thay lekin chart par draw hi nahi hotay thay (M30 screenshot masla).
-if(showMark.waves&&a.fiveWaves&&(a.fiveWaves.points&&a.fiveWaves.points.length||a.fiveWaves.complete)){
+if(showMark.waves&&a.fiveWaves&&((a.fiveWaves.points&&a.fiveWaves.points.length)||a.fiveWaves.complete||a.fiveWaves.current)){
   const fw=a.fiveWaves,letters=['a','b','c','d','e'];
   let seq=[];
   if(fw.start)seq.push({price:fw.start.price,idx:fw.start.idx,label:'3 start'});
@@ -723,7 +724,7 @@ if(showMark.waves&&a.fiveWaves&&(a.fiveWaves.points&&a.fiveWaves.points.length||
   if(fw.e)seq.push({price:fw.e.price,idx:fw.e.idx,label:'5(e) MSS'});
   else if(fw.current&&(fw.points||[]).length<=4)seq.push({price:fw.current.price,idx:fw.current.idx,label:((fw.points||[]).length+1)+'('+letters[Math.min(4,(fw.points||[]).length)]+') ban rahi',forming:true});
   const pts=seq.map(pt=>({x:(pt.idx-off)*bw+bw/2,y:Y(pt.price),label:pt.label,forming:pt.forming})).filter(pt=>pt.x>=-bw&&pt.x<=candleW+bw&&pt.y>=-10&&pt.y<=plotH+10);
-  if(pts.length>1){
+  if(pts.length>=1){
     x.lineWidth=2;
     for(let k=1;k<pts.length;k++){
       x.strokeStyle=pts[k].forming?'rgba(192,132,252,0.75)':'#c084fc';
@@ -742,7 +743,7 @@ if(showMark.waves&&a.fiveWaves&&(a.fiveWaves.points&&a.fiveWaves.points.length||
   }
 }
 // Internal/main swing points par wazeh label: 1(i)-2(i)-3(i) ya 1-2-3
-[[a.p1,intActive?'1(i)':'1'],[a.p2,intActive?'2(i)':'2'],[a.p3,intActive?'3(i)':'3']].forEach(function(pr){let pt=pr[0];if(!pt||pt.idx==null)return;let px=(pt.idx-off)*bw+bw/2;if(px<0||px>candleW)return;let py=Y(pt.price);x.fillStyle='#fbbf24';x.beginPath();x.arc(px,py,5,0,Math.PI*2);x.fill();addLabel(pr[1]+' '+pt.price.toFixed(2),py-12,'#fde68a',px-16);});
+[[a.p1||(a.candidate&&a.candidate.p1),a.p1?(intActive?'1(i)':'1'):'1 candidate'],[a.p2,intActive?'2(i)':'2'],[a.p3,intActive?'3(i)':'3']].forEach(function(pr){let pt=pr[0];if(!pt||pt.idx==null)return;let px=(pt.idx-off)*bw+bw/2;if(px<0||px>candleW)return;let py=Y(pt.price);x.fillStyle='#fbbf24';x.beginPath();x.arc(px,py,5,0,Math.PI*2);x.fill();addLabel(pr[1]+' '+pt.price.toFixed(2),py-12,'#fde68a',px-16);});
 labels.sort((p,q)=>p.y-q.y);
 for(let i=1;i<labels.length;i++){if(labels[i].y-labels[i-1].y<16)labels[i].y=labels[i-1].y+16;}
 for(let i=labels.length-2;i>=0;i--){if(labels[i+1].y-labels[i].y<16)labels[i].y=labels[i+1].y-16;}
