@@ -9,7 +9,7 @@ function b64u(b) { return Buffer.from(b).toString('base64').replace(/\+/g, '-').
 const DERIVED = {
   M15: { base: 'M5', count: -900, bucketSec: 15 * 60 },
   H2: { base: 'H1', count: -600, bucketSec: 2 * 3600 },
-  W1: { base: 'D1', count: -1500, bucketSec: 7 * 24 * 3600, weekly: true },
+  W1: { base: 'D1', count: -1000, bucketSec: 7 * 24 * 3600, weekly: true },
 };
 
 function bucketStart(tsSec, bucketSec, weekly) {
@@ -75,11 +75,17 @@ const handler = async (req, res) => {
   const tf = req.query.tf || 'H1', sym = req.query.symbol || 'XAUUSD';
   const derived = DERIVED[tf];
   try {
+    // Exness API kabhi kabhi 404 de deta hai (live dekha 16 Dec) — ek retry
+    const fetchRetry = async (t, count) => {
+      let r = await fetchExness(key, secret, t, sym, count);
+      if (r.status === 404) r = await fetchExness(key, secret, t, sym, count);
+      return r;
+    };
     if (!derived) {
-      const r = await fetchExness(key, secret, tf, sym, -300);
+      const r = await fetchRetry(tf, -300);
       return res.status(r.status).send(r.text);
     }
-    const r = await fetchExness(key, secret, derived.base, sym, derived.count);
+    const r = await fetchRetry(derived.base, derived.count);
     if (r.status !== 200) return res.status(r.status).send(r.text);
     const j = JSON.parse(r.text);
     const candles = aggregate(j.candles || [], derived.bucketSec, derived.weekly).slice(-300);
