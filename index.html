@@ -690,8 +690,11 @@ dotted(a.fibTargets.ext200,'#c084fc','Fib 200%',plotW*0.55);}
 let latest={};
 (a.events||[]).forEach(ev=>{latest[ev.kind==='BoS'?'BoS':'MSS']=ev;});
 let drawEvents=[];
-// MSS label sirf five waves complete par (Lecture 5)
+// Latest BoS aur latest MSS dono mark hon — MSS sirf five waves complete ya
+// external "2" paar do close par banta hai (Lecture 4/5), engine wahi deta hai.
+// Pehle MSS drawEvents me shamil hi nahi hota tha, label kabhi dikhta nahi tha.
 if(latest.BoS)drawEvents.push(latest.BoS);
+if(latest.MSS)drawEvents.push(latest.MSS);
 (showMark.events?drawEvents:drawEvents.filter(ev=>ev.kind==='MSS')).forEach(ev=>{
   let ei=ev.idx-off,fi=(ev.fromIdx!=null?ev.fromIdx:ev.idx)-off;
   if(ei<0||fi>=cs.length)return;let y=Y(ev.price);if(y<0||y>plotH)return;
@@ -1083,7 +1086,11 @@ function setupCard(s){
   }
   if(s.status==='ACTIVE'||(s.status==='CLOSED'&&s.entry!=null)){
     const fibRange=(s.fibLow!=null&&s.fibHigh!=null)?fmt(Math.min(s.fibLow,s.fibHigh))+' – '+fmt(Math.max(s.fibLow,s.fibHigh)):'—';
+    const entryT=s._entryT!=null?s._entryT:(s.entryIdx!=null&&analysis&&analysis.cs&&analysis.cs[s.entryIdx]?analysis.cs[s.entryIdx].t:null);
+    const tp1Hit=s.tp1!=null&&spot!=null&&(buy?spot>=s.tp1:spot<=s.tp1);
     html+='<div class="row"><span>Entry (agli candle opening)</span><b>'+fmt(s.entry)+'</b></div>'
+      +(entryT?'<div class="row"><span>Entry time</span><b>'+esc(new Date(entryT*1000).toLocaleString('en-GB',{timeZone:'Asia/Karachi',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:false}))+' PKT</b></div>':'')
+      +(s.status==='ACTIVE'&&s.tp1!=null?'<div class="row"><span>TP1 status</span><b class="'+(tp1Hit?'green':'')+'">'+(tp1Hit?'✅ TP1 HIT ho gaya hai — breakeven/partial plan dekho':'TP1 abhi hit nahi, '+(spot!=null?Math.abs(s.tp1-spot).toFixed(2)+' baqi hai':'live price ka wait'))+'</b></div>':'')
       +'<div class="row"><span>Stop Loss ('+(buy?'entry se neeche':'entry se upar')+')</span><b class="red">'+fmt(s.sl)+'</b></div>'
       +'<div class="row"><span>'+(s.htfNote?'TP — '+(s.htfTf||'HTF')+' level tak':(s.tpEstimate?'TP1 — area of "3" (ESTIMATE)':'TP1 — area of "3"'))+' ('+(buy?'entry se upar':'entry se neeche')+')</span><b class="green">'+fmt(s.tp1)+'</b></div>'
       +'<div class="row"><span>Fib 141–161% safe</span><b>'+fibRange+'</b></div>'
