@@ -1457,7 +1457,15 @@ async function loadAutoFundamentals(force){
   // Fill manual inputs backup ke tor par
   if(vix)document.getElementById('vixVal').value=vix.v.toFixed(2);
   if(cpi&&cpi.yoy!=null)document.getElementById('inflVal').value=cpi.yoy.toFixed(2);
-  if(cot){document.getElementById('cotLong').value=cot.long;document.getElementById('cotShort').value=cot.short;if(cot.prevNet!=null)document.getElementById('cotPrev').value=cot.prevNet;}
+  try{const setF=(cat,i,v)=>{const el=document.querySelector('[data-fund-cat="'+cat+'"][data-fund-i="'+i+'"]');if(el&&v!=null)el.value=String(v);};
+if(ret)setF('growth',3,ret.v>ret.prev?1:ret.v<ret.prev?-1:0);
+if(sent)setF('growth',4,sent.v>sent.prev?1:sent.v<sent.prev?-1:0);
+if(cpi&&cpi.yoy!=null)setF('inflation',0,cpi.yoy>2?1:cpi.yoy<2?-1:0);
+if(pay)setF('labour',0,(pay.v-pay.prev)>0?1:(pay.v-pay.prev)<0?-1:0);
+if(unr)setF('labour',1,unr.v<unr.prev?1:unr.v>unr.prev?-1:0);
+if(clm)setF('labour',2,clm.v<clm.prev?1:clm.v>clm.prev?-1:0);
+calcFundamentals();calcVix();calcInflation();}catch(e){}
+if(cot){document.getElementById('cotLong').value=cot.long;document.getElementById('cotShort').value=cot.short;if(cot.prevNet!=null)document.getElementById('cotPrev').value=cot.prevNet;}
   const fmt=n=>n==null?'—':Math.round(n).toLocaleString('en-US');
   let html='';
   html+='<b>Risk Environment:</b> '+(vix?('VIX '+vix.v.toFixed(2)+' — '+(vix.v>20?'<span class="red">20 se upar, fear / Risk Off</span>':'20 se neeche, confidence / Risk On')+' (Lecture 30)'):'VIX data nahi aaya')+'<br>';
