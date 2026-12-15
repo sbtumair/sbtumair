@@ -10,7 +10,7 @@ nav button.on{color:#f59e0b;border-bottom:2px solid #f59e0b}
 main{padding:12px}.card{background:#111827;border:1px solid #1f2937;border-radius:12px;padding:12px;margin-bottom:12px}
 .tf button{padding:7px 10px;margin:2px;border-radius:8px;border:1px solid #374151;background:#1f2937;color:#e5e7eb}
 .tf button.on{background:#f59e0b;color:#111;font-weight:700}
-canvas{width:100%;height:430px;background:#0f172a;border-radius:10px;touch-action:none;cursor:grab}
+canvas{width:100%;height:560px;background:#0f172a;border-radius:10px;touch-action:none;cursor:grab}
 .chartWrap{position:relative}.liveBtn{position:absolute;right:10px;bottom:34px;background:#f59e0b;color:#111;border:none;border-radius:99px;padding:7px 14px;font-weight:700;display:none}.chartHint{font-size:11px;color:#9ca3af;margin:4px 0}
 .markToggles{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}.markToggles button{padding:6px 10px;border-radius:99px;border:1px solid #374151;background:#1f2937;color:#9ca3af;font-size:12px}.markToggles button.on{background:#f59e0b;color:#111;font-weight:700;border-color:#f59e0b}
 .badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700}
@@ -172,7 +172,7 @@ async function webFetchText(url,timeoutMs){try{const ctl=(typeof AbortController
 function webNotify(title,msg){try{if(window.Notification&&Notification.permission==='granted'){const n=new Notification(title,{body:msg});n.onclick=function(){try{window.focus();showTab('active');}catch(e){}};return true;}}catch(e){}return false;}
 const TFS={M5:['5m','5d'],M15:['15m','1mo'],M30:['30m','1mo'],H1:['60m','3mo'],H2:['60m','3mo'],H4:['60m','6mo'],D1:['1d','2y'],W1:['1wk','5y']}; // H2 sirf H4 aligned (Lecture 29)
 let curTF='H1',candles=[],analysis=null,spot=null,htfZones=[],htfRespect=[],levelInfo={chartZones:[],notes:[]};
-let viewCount=60,viewOffset=0; // viewOffset = kitni candles peeche (0 = live)
+let viewCount=45,viewOffset=0; // viewOffset = kitni candles peeche (0 = live)
 // Extra marking toggles — default sab OFF, chart bilkul clean (sirf candles, 1-2-3, MB, Area of 2, ACTIVE Entry/SL/TP, LIVE)
 let showMark={pd:false,events:false,idm:false,htf:false,fib:false,waves:true};
 try{let saved=JSON.parse(localStorage.getItem('showMark')||'null');if(saved)Object.keys(showMark).forEach(k=>showMark[k]=!!saved[k]);}catch(e){}
@@ -582,7 +582,10 @@ function drawNow(){let a=analysis;if(!a||!a.cs||!a.cs.length)return;let cv=docum
 clampView(a.cs.length);
 let end=a.cs.length-viewOffset;let cs=a.cs.slice(Math.max(0,end-viewCount),end);
 let lb=document.getElementById('liveBtn');if(lb)lb.style.display=viewOffset>0?'block':'none';
-let W=cv.width,H=cv.height;let axisW=78,botH=26;let plotW=W-axisW,plotH=H-botH;
+let rect=cv.getBoundingClientRect();let dpr=window.devicePixelRatio||1;let cssW=Math.max(600,rect.width),cssH=560;
+if(cv.width!==Math.round(cssW*dpr)||cv.height!==Math.round(cssH*dpr)){cv.width=Math.round(cssW*dpr);cv.height=Math.round(cssH*dpr);}
+x.setTransform(dpr,0,0,dpr,0,0);
+let W=cssW,H=cssH;let axisW=78,botH=26;let plotW=W-axisW,plotH=H-botH;
 x.clearRect(0,0,W,H);
 let hi=Math.max(...cs.map(c=>c.h)),lo=Math.min(...cs.map(c=>c.l));
 if(spot&&spot>lo-(hi-lo)*0.2&&spot<hi+(hi-lo)*0.2){hi=Math.max(hi,spot);lo=Math.min(lo,spot);}
@@ -590,7 +593,7 @@ let pad=(hi-lo)*0.08||1;hi+=pad;lo-=pad;
 let Y=p=>plotH-(p-lo)/(hi-lo)*plotH;
 // Right side khaali margin — last candle corner par nahi, thoda center ki taraf
 let candleW=plotW*0.82;let bw=candleW/cs.length;let off=end-cs.length;
-x.font='12px Arial';x.textAlign='left';
+x.font='bold 13px Arial';x.textAlign='left';
 for(let g=0;g<=4;g++){let p=lo+(hi-lo)*g/4;let y=Y(p);
 x.strokeStyle='rgba(55,65,81,0.5)';x.beginPath();x.moveTo(0,y);x.lineTo(plotW,y);x.stroke();
 x.fillStyle='#9ca3af';x.fillText(p.toFixed(2),plotW+6,y+4);}
@@ -1516,7 +1519,7 @@ cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endP
 cv.addEventListener('wheel',e=>{e.preventDefault();
 viewCount=Math.round(viewCount*(e.deltaY>0?1.15:0.87));
 clampView(analysis?analysis.cs.length:0);draw();},{passive:false});
-cv.addEventListener('dblclick',()=>{viewOffset=0;viewCount=60;draw();});})();
+cv.addEventListener('dblclick',()=>{viewOffset=0;viewCount=45;draw();});})();
 // ===== Live tick: har 3 second, current candle live move =====
 const TFSEC={M5:300,M15:900,M30:1800,H1:3600,H2:7200,H4:14400,D1:86400,W1:604800};
 let lastTickAt=0,lastAnalyzeAt=0,lastRolloverT=0;
