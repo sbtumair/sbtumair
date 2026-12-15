@@ -1,0 +1,1755 @@
+<!DOCTYPE html><html lang="ur"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SBT Umair</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial;background:#0b1220;color:#e5e7eb}
+header{padding:10px 14px;background:#111827;border-bottom:2px solid #f59e0b;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:50}
+h1{font-size:20px;margin:0;color:#f59e0b}.price{font-size:26px;font-weight:800;color:#fbbf24;line-height:1.1}.statusBanner{font-size:17px;font-weight:800;padding:9px 12px;border-radius:10px;margin-bottom:8px;text-align:center;letter-spacing:.3px}.statusBanner.active{background:#14532d;color:#bbf7d0;border:2px solid #22c55e}.statusBanner.forming{background:#713f12;color:#fde68a;border:2px solid #f59e0b}.statusBanner.blocked{background:#7f1d1d;color:#fecaca;border:2px solid #ef4444}.plannedBox{border:2px dashed #f59e0b;border-radius:10px;padding:9px;margin-top:8px;background:#1c1503}.sub{font-size:11px;color:#9ca3af}
+nav{display:flex;overflow-x:auto;background:#111827;border-bottom:1px solid #1f2937}
+nav button{flex:1;padding:11px 8px;background:none;border:none;color:#9ca3af;font-size:13px;white-space:nowrap}
+nav button.on{color:#f59e0b;border-bottom:2px solid #f59e0b}
+main{padding:12px}.card{background:#111827;border:1px solid #1f2937;border-radius:12px;padding:12px;margin-bottom:12px}
+.tf button{padding:7px 10px;margin:2px;border-radius:8px;border:1px solid #374151;background:#1f2937;color:#e5e7eb}
+.tf button.on{background:#f59e0b;color:#111;font-weight:700}
+canvas{width:100%;height:430px;background:#0f172a;border-radius:10px;touch-action:none;cursor:grab}
+.chartWrap{position:relative}.liveBtn{position:absolute;right:10px;bottom:34px;background:#f59e0b;color:#111;border:none;border-radius:99px;padding:7px 14px;font-weight:700;display:none}.chartHint{font-size:11px;color:#9ca3af;margin:4px 0}
+.markToggles{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}.markToggles button{padding:6px 10px;border-radius:99px;border:1px solid #374151;background:#1f2937;color:#9ca3af;font-size:12px}.markToggles button.on{background:#f59e0b;color:#111;font-weight:700;border-color:#f59e0b}
+.badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700}
+.active{background:#14532d;color:#86efac}.forming{background:#713f12;color:#fde68a}.blocked{background:#7f1d1d;color:#fca5a5}
+.buy{color:#4ade80}.sell{color:#f87171}.red{color:#f87171}.green{color:#86efac}
+input,select,textarea{width:100%;padding:10px;margin:5px 0;border-radius:8px;border:1px solid #374151;background:#0f172a;color:#e5e7eb}
+.btn{width:100%;padding:12px;border:none;border-radius:10px;background:#f59e0b;color:#111;font-weight:700;margin-top:8px}
+.small{font-size:12px;color:#9ca3af;line-height:1.5}.row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #1f2937;font-size:14px}
+.hidden{display:none}
+#fallbackBanner{display:none;background:#7f1d1d;border:3px solid #ef4444;color:#fff;border-radius:12px;padding:14px;margin:10px 0;font-size:19px;font-weight:800;line-height:1.4;text-align:center}
+.invalid{background:#374151;color:#d1d5db}details{margin-bottom:8px}summary{cursor:pointer;font-weight:600;padding:8px 0}
+</style></head><body>
+<header><div><h1>SBT Umair</h1><div class="sub">Hamza SBT — Lectures 1-33 rules as-is</div></div>
+<div style="text-align:right"><div class="sub" id="spotTitle" style="color:#f59e0b;font-weight:700">XAU/USD LIVE PRICE</div><div class="price" id="spot">—</div><div class="sub" id="spotSrc">live spot: gold-api.com</div></div></header>
+<nav id="tabs"></nav>
+<div id="newsCountdown" style="display:none;background:#450a0a;border:3px solid #ef4444;color:#fff;padding:14px;margin:10px;border-radius:12px;text-align:center;font-weight:800;line-height:1.35"></div>
+<main>
+<section id="tab-chart">
+ <div class="card"><b>Symbol Search — commodities, forex pairs, crypto pairs</b>
+ <div class="small">Symbol likho ya category chuno, jis par click karoge usi ka chart, levels, marking aur setups aayenge — method wahi Hamza SBT. Default gold XAU/USD hai.</div>
+ <input id="symSearch" placeholder="Search: EURUSD, BTC, silver, oil, GBPJPY..." oninput="renderSymbols()">
+ <div class="tf" id="symCats"></div><div id="symList" style="max-height:220px;overflow:auto"></div>
+ <div class="small" id="symInfo"></div></div>
+ <div class="card"><div class="tf" id="tfBtns"></div>
+ <div class="tf" id="feedBtns" style="margin:6px 0"></div>
+ <div class="small" id="feedLabel">Feed select karo: TwelveData / OKX Gold / Yahoo GC=F / FXCM / OANDA — jo select karoge usi ka chart chalega.</div>
+ <div id="fallbackBanner"></div>
+ <div class="chartWrap"><canvas id="cv" width="900" height="520"></canvas><button class="liveBtn" id="liveBtn" onclick="goLive()">&#9654; Live</button></div>
+ <div class="small">Extra marking (default OFF — chart clean rehta hai, jo chahiye on karo):</div>
+ <div class="markToggles" id="markToggles"></div>
+ <div class="chartHint">Chart drag karke peeche (history) dekho, pinch karke zoom karo. Live price har 3 second update hoti hai, current candle live upar-neeche hoti dikhegi. <button style="background:#374151;color:#e5e7eb;border:none;border-radius:6px;padding:3px 10px" onclick="loadCandles(true)">&#8635; Refresh</button></div>
+ <div id="htfInfo" class="small" style="margin-top:8px"></div><div id="structureInfo" class="small" style="margin-top:10px"></div></div>
+ <div class="card"><b>1) TwelveData Feed — XAU/USD Spot</b><div class="small" id="tdSaveInfo">Apni TwelveData API key ek dafa enter karo — website use sirf tumhare browser ke local storage me save karegi, phir har dafa khud auto-use karegi, dobara nahi mangegi. Key server par nahi jati aur code me hardcode nahi hai. Shared/public computer par save mat karo. Free plan limit: 8 credits/minute, 800 credits/day — app cache istemal karke limit ka khayal rakhti hai.</div>
+ <input id="tdKey" type="password" placeholder="TwelveData API Key" autocomplete="off">
+ <button class="btn" onclick="tdSave()">TwelveData Key Save Karo + Feed Lagao</button>
+ <button class="btn" style="background:#374151;color:#e5e7eb" onclick="tdClear()">Key Delete / Change Karo</button>
+ <div class="small" id="tdStatus"></div></div>
+ <div class="card"><b>2) FXCM Feed</b><div class="small">FXCM login neeche hai (website login save nahi karti). Asal FXCM candles SDK (FCLite) milne par chalengi — package is waqt registry me maujood nahi (404 verify kiya gaya), tab tak FXCM select karne par chart labeled fallback (GC=F) par chalega. Jhoota daawa nahi.</div></div>
+ <div class="card"><b>FXCM Demo Login</b><div class="small" id="fxSaveInfo">FXCM demo User ID aur password enter karo — website login SAVE nahi karti (Android Keystore website par nahi hota), is liye page dobara kholne par phir enter karna hoga. Credentials kisi server/chat par nahi bheje jate aur code me hardcode nahi hain. FXCM asal candles SDK ke baghair nahi aati, fallback labeled hoga.</div>
+ <input id="fxUser" placeholder="FXCM User ID" autocomplete="off"><input id="fxPass" type="password" placeholder="FXCM Password">
+ <button class="btn" onclick="fxcmLogin(false)">FXCM Connect Karo (login save nahi hota)</button>
+ <button class="btn" style="background:#374151;color:#e5e7eb" onclick="fxcmLogout()">Logout / Login Change Karo</button>
+ <div class="small" id="fxStatus"></div></div>
+ <div class="card"><b>3) OANDA Feed — XAU_USD Spot</b><div class="small">Note: OANDA Pakistan residents ko naya account nahi deta (verify kiya gaya hai). Agar tumhare paas pehle se OANDA practice token hai to yahan enter karo — token sirf tumhare browser ke local storage me save hoga, har dafa auto-use hoga, server par nahi jayega. Shared/public computer par save mat karo. Token ho to OANDA spot candles chalengi.</div>
+ <input id="oaToken" type="password" placeholder="OANDA Practice API Token" autocomplete="off">
+ <button class="btn" onclick="oandaSave()">OANDA Token Save Karo + Feed Lagao</button>
+ <button class="btn" style="background:#374151;color:#e5e7eb" onclick="oandaClear()">Token Delete / Change Karo</button>
+ <div class="small" id="oaStatus"></div></div>
+ <div class="card"><b>Feed Comparison / Advice — konsi feed kitni accurate hai</b><div class="small">
+<b>TwelveData XAU/USD Spot:</b> Asal spot candles, price spot ke bohat qareeb. Free limit 800 credits/day, 8/minute — app cache se limit bachati hai. Note: weekend/market band honay par flat (bina movement wali) candles aa sakti hain, app ab unhen hata deti hai taake chart kharab na ho.<br>
+<b>OKX Gold (XAU-USDT-SWAP):</b> Free hai, koi key nahi chahiye. Ye perpetual swap hai, asal spot nahi — aam tor par spot se chand dollar ke andar rehta hai, lekin kabhi farq barh sakta hai. 24/7 chalta hai is liye weekend par bhi candles banti hain jo FXCM/spot chart se mukhtalif hongi.<br>
+<b>Yahoo GC=F:</b> COMEX gold futures hain, spot nahi. Spot se taqreeban $10–20 ka farq ho sakta hai (ek dafa $16 verify hua tha) — sirf fallback ke liye hai, analysis ke liye is par bharosa mat karo.<br>
+<b>FXCM:</b> Sir ki feed yehi hai, sab se behtar yehi hogi. Is ke liye FXCM SDK (FCLite/ForexConnect) chahiye: FXCM ki website par EULA sign karke SDK download karo, ya api@fxcm.com par email karke SDK/API access mango. SDK file mil jaye to app me asal FXCM candles lag jayengi, login website par save nahi hota.<br>
+<b>OANDA:</b> Spot candles achi hain lekin OANDA Pakistan residents ko naya account nahi deta. Agar kahin se practice token mil jaye to yahan enter kar do, feed chal jayegi.<br>
+<b>Advice:</b> Website default OKX hai (baghair key). Asal spot ke liye apni TwelveData key laga kar wo feed istemal karo, backup OKX rakho. Asal maqsad FXCM feed hai — SDK ke liye EULA wala step karna hoga.</div></div>
+</section>
+<section id="tab-active" class="hidden"><div class="card"><b>Trading Style (Lecture 27)</b><div class="small">Apna style select karo — choice save ho jati hai aur har setup card par usi style ke target/partials/breakeven guidance aayegi. <b>Intraday recommended hai</b> (main focus), phir swing. Scalping teacher recommend nahi karta, Hybrid bilkul recommended nahi. Exact partial % subjective hai, fixed % parhaya nahi gaya.</div><div class="tf" id="styleBtns" style="margin-top:6px"></div><div class="small" id="styleInfo" style="margin-top:6px"></div></div><div id="setups"></div></section>
+<section id="tab-news" class="hidden"><div class="card"><b>Aaj ki US News — Pakistani time (PKT)</b>
+<div class="small">ForexFactory calendar se live refresh. 🔴 High impact, 🟠 Medium, 🟡 Low. ⭐ = gold par khaas asar wali news. High impact news ke waqt ehtiyat — spread/slippage barh sakta hai.</div>
+<button class="btn" onclick="loadNews(true)">News Refresh Karo</button><div id="newsList" class="small" style="margin-top:8px">News load ho rahi hai...</div>
+<div id="newsFallback"></div></div></section>
+<section id="tab-history" class="hidden"><div class="card"><b>History — setups ka pass/fail hisaab</b><div class="small">Trade apni asal entry date ke saath record hoti hai — purani trade aaj ki history me nahi aayegi.</div><div class="tf" id="histFilterBtns" style="margin:6px 0"></div><div id="history" class="small"></div></div></section>
+<section id="tab-alerts" class="hidden"><div class="card"><b>Alerts — Teen Stage Notifications (Website)</b><div class="small">
+Har setup par har stage sirf <b>ek dafa</b> notification aayegi (duplicate nahi aayega). <b>Website par notifications sirf tab aayengi jab website ka tab browser me khula ho</b> — tab band ho to background notification website nahi bhej sakti, wo sirf APK me hai:<br>
+<b>1) Near:</b> price test zone se takreeban 10 minute ki movement jitna door ho (andaza), symbol/timeframe/model/BUY-SELL, price, zone aur Planned Entry/SL/TP ke saath. Abhi trade nahi leni.<br>
+<b>2) Zone:</b> price zone ke andar hai, confirmation ka wait karo, Planned Entry/SL/TP saath hoga. Abhi trade nahi leni.<br>
+<b>3) Active:</b> testing candle band, zone test ho gaya, paar body close nahi hui, Entry/SL/TP ke saath. MSS setup ho to half-risk note bhi aayega. <b>ACTIVE notification sirf tab aayegi jab engine khud confirm kare</b> — wohi setup Trades tab me wohi Entry/SL/TP ke saath dikhega; TP estimate ho to notification me ESTIMATE likha aayega, dash kabhi nahi.<br>
+Trade khatam honay par bhi notification aur History record bane ga. High impact USD news se pehle bara red countdown banner aayega aur (permission Allow ho to) browser notification bhi.<br><br>
+<b>Tumhe kya allow karna hai:</b><br>
+• Neeche <b>"Notification Permission Allow Karo"</b> dabao aur browser me <b>Allow</b> karo. Agar pehle Block kar diya tha to browser ke address bar me site settings se Notifications Allow karo.<br>
+• Website ka <b>tab khula rakho</b> — tab band karne par notifications ruk jayengi (background alerts ke liye APK hai). Battery/Force Stop wali Android settings website par lagu nahi hotin.</div>
+<div class="small" id="notifPermStatus" style="margin-top:8px"></div>
+<button class="btn" onclick="requestNotifPermission()">Notification Permission Allow Karo</button>
+<button class="btn" style="background:#374151;color:#e5e7eb" onclick="openNotifSettings()">Notification Settings Kholo</button>
+<button class="btn" style="background:#374151;color:#e5e7eb" onclick="openBatterySettings()">Battery Setting? (Website par nahi chahiye)</button>
+<button class="btn" onclick="testAlert()">Test Alert Bhejo</button><div id="alertLog" class="small"></div></div></section>
+<section id="tab-learning" class="hidden"><div class="card"><b>Learning — Models (Lecture ke saath)</b><div id="learning"></div></div></section>
+<section id="tab-fund" class="hidden">
+<div class="card"><b>Live Fundamentals — Auto Data (free sources)</b>
+<div class="small">VIX, US10Y yield, COT, Open Interest aur economic data khud update hota hai — manual likhne ki zaroorat nahi. <b style="color:#f87171">Ye expectation information hai, signal nahi</b> — ek news par direction nahi, combination dekho (Lecture 30).</div>
+<button class="btn" onclick="loadAutoFundamentals(true)">Data Refresh Karo</button>
+<div id="autoFundOut" class="small" style="margin-top:8px">Data load ho raha hai…</div></div>
+<div class="card"><b>Fundamentals — Information Panel (Lecture 30-32)</b>
+<div class="small"><b style="color:#f87171">Ye signal NAHI hai.</b> Ek single data/news dekh kar direction nikalna sab se bari ghalti hai — saari cheezon ka combined/total impact hota hai, asar long term (days/weeks/months) me aata hai. Direction Technical + COT + Risk Environment + Economic Health ke combination se nikalti hai; sirf ek cheez ho to technicals/structure sab se qareeb jawab hai (Lecture 30).</div>
+<b style="display:block;margin-top:10px">Economic Health Scoring (Lecture 31): har positive data +1, negative -1, neutral 0</b>
+<div class="small">Currency ka naam likho, har factor par actual vs forecast dekh kar +1/0/-1 chuno (data forecast jaisa aaye to 0, surprise par +1/-1). Unemployment forecast se kam = +1, zyada = -1. PCE sirf US ke liye, baqi 0; NFP/Claims/ADP/JOLTS sirf USD, baqi 0.</div>
+<input id="fundCcy" placeholder="Currency (maslan USD / EUR)" value="USD">
+<div id="fundFactors"></div>
+<button class="btn" onclick="calcFundamentals()">Score Calculate Karo</button>
+<div id="fundOut" class="small" style="margin-top:8px"></div></div>
+<div class="card"><b>Risk Environment / VIX (Lecture 30)</b>
+<div class="small">VIX 20 se upar = fear, Risk Off. VIX 20 se neeche = confidence, Risk On. Daily timeframe me dekho. Risk assets: stocks SP500/NAS100/US30, crypto BTC/ETH/SOL, AUD/NZD/CAD. Safe havens: US 10Y bonds, gold, JPY, CHF, USD. EUR/GBP neutral currencies hain.</div>
+<label class="small">VIX value</label><input id="vixVal" type="number" step="0.01" placeholder="maslan 18.5">
+<button class="btn" onclick="calcVix()">Risk Environment Dekho</button><div id="vixOut" class="small"></div></div>
+<div class="card"><b>Inflation + Central Bank Policy (Lecture 32)</b>
+<div class="small">Inflation ideal target 2% hai. Target se upar: hawkish / Quantitative Tightening (QT), rates barhao, currency strong, gold/stocks down. Target se neeche: dovish / Quantitative Easing (QE), money inject, dollar weak, gold/stocks bullish.</div>
+<label class="small">Inflation % (CPI YoY)</label><input id="inflVal" type="number" step="0.01" placeholder="maslan 3.2">
+<button class="btn" onclick="calcInflation()">Policy Dekho</button><div id="inflOut" class="small"></div>
+<b style="display:block;margin-top:10px">Bond Yield (Lecture 30/32)</b>
+<div class="small">Yield = coupon/value. Bond price barhne se yield kam, price girne se yield barhti hai (ulta relation). Yields jump future rate hike ka early sign ho sakta hai.</div>
+<label class="small">Coupon ($ saal ka)</label><input id="bondCoupon" type="number" step="0.01" value="50">
+<label class="small">Bond price/value ($)</label><input id="bondPrice" type="number" step="0.01" value="1000">
+<button class="btn" onclick="calcBond()">Yield Calculate Karo</button><div id="bondOut" class="small"></div></div>
+<div class="card"><b>COT — Commitment of Traders (Lecture 30/33)</b>
+<div class="small"><b style="color:#f87171">COT signal NAHI hai</b> — sirf general information/extra confirmation, method ke against jaye to ignore karo. Free source CFTC public data hai. Data Tuesday tak ka, Friday release — lag hai. Focus Non-Commercials (hedge funds/smart money) par, Commercials hedging ke liye hain. Net Position = buy minus sell; upar accumulation, neeche distribution. Smart money hamesha sahi nahi hoti.</div>
+<button class="btn" style="background:#374151;color:#e5e7eb" onclick="openCotExternal()">CFTC COT Free Data Kholo (cftc.gov)</button>
+<label class="small">Non-Commercial Long</label><input id="cotLong" type="number" placeholder="maslan 250000">
+<label class="small">Non-Commercial Short</label><input id="cotShort" type="number" placeholder="maslan 80000">
+<label class="small">Pichli report ka net (optional)</label><input id="cotPrev" type="number" placeholder="optional">
+<button class="btn" onclick="calcCot()">Net Position Dekho</button><div id="cotOut" class="small"></div></div>
+<div class="card"><b>Momentum Exhaustion Warning (Lecture 33)</b>
+<div class="small">BoS ke foran baad deep correction teen dafa = three drive pattern, buyers/sellers thak rahe hain. Win ratio bohat kam hai — har jagah reversal mat dhoondo, main structure/method par raho, MSS wazeh nazar aa jayega.</div>
+<label class="small">Deep corrections ki tadaad (BoS ke baad)</label><input id="deepCorr" type="number" value="0">
+<button class="btn" onclick="calcMomentum()">Warning Check Karo</button><div id="momOut" class="small"></div></div>
+<div class="card"><b>Trade Plan Check (Lecture 33)</b>
+<div class="small">Maximum daily loss 3% (1% risk par zyada se zyada teen trades). Drawdown 10-15% ho to risk aadha jab tak breakeven. Risk 1% ya 2% fix, TP kam az kam 1:2.</div>
+<label class="small">Base risk %</label><input id="tpRisk" type="number" step="0.1" value="1">
+<label class="small">Aaj ka loss %</label><input id="tpDailyLoss" type="number" step="0.1" value="0">
+<label class="small">Drawdown %</label><input id="tpDrawdown" type="number" step="0.1" value="0">
+<button class="btn" onclick="calcTradePlan()">Trade Plan Check Karo</button><div id="tpOut" class="small"></div></div>
+</section>
+<section id="tab-calc" class="hidden"><div class="card"><b>Lot Size / RR Calculator (Lecture 25)</b>
+<label class="small">Account size ($)</label><input id="acc" type="number" value="20000">
+<label class="small">Risk % (maximum 0.5%–2%; MSS aur B-grade between 1-2 trade par aadha risk — normally 1% ho to 0.5%, Lecture 28/29; daily loss max 3%, drawdown 10-15% par risk aadha, Lecture 33)</label><input id="risk" type="number" step="0.1" value="1">
+<label class="small">SL pips (gold: 1 pip = $0.10 move, 0.01 lot par $0.10/pip)</label><input id="slp" type="number" value="50">
+<label class="small">Target pips</label><input id="tpp" type="number" value="100">
+<button class="btn" onclick="calc()">Calculate Karo</button><div id="calcOut" class="small"></div></div></section>
+<section id="tab-journal" class="hidden"><div class="card"><b>Trading Journal + Trade Plan (Lecture 25/33)</b><div class="small">Har trade record karo, weekend journal review karo. Trade plan: entry criteria no exceptions, SL/TP pehle defined, risk 1% ya 2% fix, maximum daily loss 3%, drawdown 10-15% ho to risk aadha jab tak breakeven. Trade se pehle teen sawal: entry kahan, exit kahan, profit booking kahan — jawab na aaye to trade nahi (Lecture 33).</div>
+<input id="jModel" placeholder="Model (maslan 7B)"><input id="jTf" placeholder="Timeframe (H1/M15)">
+<input id="jEntry" placeholder="Entry / SL / TP"><input id="jResult" placeholder="Result (pass/fail, P&L)">
+<textarea id="jReview" placeholder="Review / ghalti / emotional state"></textarea>
+<button class="btn" onclick="saveJournal()">Journal Save Karo</button><div id="journalList" class="small"></div></div></section>
+<section id="tab-chat" class="hidden"><div class="card"><b>Chat — SBT Assistant (Lectures 1-33)</b>
+<div class="small">Jo poochhoge jawab sirf Hamza SBT lectures ke knowledge aur app ke live analysis se milega, reasons aur lecture number ke saath. Apni taraf se ya net se kuch nahi. Jo lectures me nahi parhaya gaya, wazeh keh dunga. Ye signal ya profit guarantee nahi hai.</div>
+<div class="tf" id="chatQuick" style="margin:8px 0"></div>
+<div id="chatLog" style="max-height:55vh;overflow:auto"></div>
+<input id="chatInput" placeholder="Sawal likho: M30 par bias shift hua ya abhi bearish hai?" onkeydown="if(event.key==='Enter')sendChat()">
+<button class="btn" onclick="sendChat()">Bhejo</button></div></section>
+<div class="card small"><b>Disclaimer:</b> Ye educational/analysis tool hai, profit ki guarantee nahi. Teacher ke win-rate daaway guarantee nahi hain. Koi auto-trading/order placement nahi — trade ka faisla tumhara apna hai. Rules sirf Hamza SBT Lectures 1-33 registry se hain (Lecture 26 inducement sequencing, 27 trading styles, 28 MSS half-risk + Advance, 29 trade between 1-2 B-grade/H2/valid-invalid, 30-32 fundamentals scoring, 33 COT/momentum/trade plan shamil hain). Fundamentals aur COT sirf information hain, signal nahi — ek news par direction nahi nikalni.</div>
+</main>
+<script src="engine.js"></script>
+<script src="chat.js"></script>
+<script>
+// ===== Web (Vercel) proxy + browser notifications =====
+// Browser me kuch free sources (Yahoo/FRED/faireconomy/Nasdaq/CFTC/OKX) CORS
+// ki wajah se direct fetch block karte hain. Website par ye same-origin Vercel
+// rewrites (vercel.json ke /proxy/* rules) se aate hain, path + query bilkul
+// waisi hi rehti hai. AndroidBridge website par nahi hota - Android-only
+// calls (Keystore/battery/background service) yahan degrade hoti hain:
+// TwelveData key sirf browser local storage me, notifications sirf tab khula
+// honay par browser Notification se.
+const __PROXY_MAP=[['https://query1.finance.yahoo.com','/proxy/yahoo'],['https://fred.stlouisfed.org','/proxy/fred'],['https://nfs.faireconomy.media','/proxy/ff'],['https://api.nasdaq.com','/proxy/nasdaq'],['https://publicreporting.cftc.gov','/proxy/cftc'],['https://www.okx.com','/proxy/okx']];
+function proxyUrl(url){try{if(window.AndroidBridge)return url;const s=String(url);for(const pair of __PROXY_MAP){const host=pair[0],prefix=pair[1];if(s===host||s.startsWith(host+'/')||s.startsWith(host+'?'))return prefix+s.slice(host.length);}return url;}catch(e){return url;}}
+async function webFetchText(url,timeoutMs){try{const ctl=(typeof AbortController!=='undefined')?new AbortController():null;const timer=ctl?setTimeout(()=>{try{ctl.abort();}catch(e){}},timeoutMs||20000):null;try{const r=await fetch(proxyUrl(url),ctl?{signal:ctl.signal}:undefined);if(!r.ok)return '';return await r.text();}finally{if(timer)clearTimeout(timer);}}catch(e){return '';}}
+function webNotify(title,msg){try{if(window.Notification&&Notification.permission==='granted'){const n=new Notification(title,{body:msg});n.onclick=function(){try{window.focus();showTab('active');}catch(e){}};return true;}}catch(e){}return false;}
+const TFS={M5:['5m','5d'],M15:['15m','1mo'],M30:['30m','1mo'],H1:['60m','3mo'],H2:['60m','3mo'],H4:['60m','6mo'],D1:['1d','2y'],W1:['1wk','5y']}; // H2 sirf H4 aligned (Lecture 29)
+let curTF='H1',candles=[],analysis=null,spot=null,htfZones=[],htfRespect=[],levelInfo={chartZones:[],notes:[]};
+let viewCount=60,viewOffset=0; // viewOffset = kitni candles peeche (0 = live)
+// Extra marking toggles — default sab OFF, chart bilkul clean (sirf candles, 1-2-3, MB, Area of 2, ACTIVE Entry/SL/TP, LIVE)
+let showMark={pd:false,events:false,idm:false,htf:false,fib:false,waves:true};
+try{let saved=JSON.parse(localStorage.getItem('showMark')||'null');if(saved)Object.keys(showMark).forEach(k=>showMark[k]=!!saved[k]);}catch(e){}
+const MARKTOGGLES=[['pd','PD Arrays / FVG / OB'],['events','BoS / MSS'],['idm','IDM / QML / Breaker'],['htf','HTF Zones'],['fib','Fibonacci'],['waves','Five Waves 1-2-3-4-5']];
+function renderMarkToggles(){let el=document.getElementById('markToggles');if(!el)return;
+el.innerHTML=MARKTOGGLES.map(t=>`<button data-mark="${t[0]}" class="${showMark[t[0]]?'on':''}" onclick="toggleMark('${t[0]}')">${showMark[t[0]]?'✓ ':''}${t[1]}</button>`).join('');}
+function toggleMark(k){showMark[k]=!showMark[k];try{localStorage.setItem('showMark',JSON.stringify(showMark));}catch(e){}renderMarkToggles();draw();}
+renderMarkToggles();
+const TFORDER=['M5','M15','M30','H1','H2','H4','D1','W1'];
+const WATCHTF={M5:'M5',M15:'M5',M30:'M15',H1:'M15',H2:'M15',H4:'H1',D1:'H4',W1:'D1'};
+function higherTFs(tf){return TFORDER.slice(TFORDER.indexOf(tf)+1);}
+
+// ===== Symbol catalog: commodities, forex, crypto =====
+// td=TwelveData symbol, okx=OKX instId, yh=Yahoo symbol, oa=OANDA instrument
+const SYMBOLS=[
+['XAU/USD','Gold','Commodity','XAU/USD','XAU-USDT-SWAP','GC=F','XAU_USD'],
+['XAG/USD','Silver','Commodity','XAG/USD','XAG-USDT-SWAP','SI=F','XAG_USD'],
+['WTI/USD','Crude Oil WTI','Commodity','WTI/USD',null,'CL=F','WTICO_USD'],
+['BRENT/USD','Brent Oil','Commodity','BRENT/USD',null,'BZ=F','BCO_USD'],
+['NG/USD','Natural Gas','Commodity','NG/USD',null,'NG=F','NATGAS_USD'],
+['COPPER','Copper','Commodity','COPPER',null,'HG=F','XCU_USD'],
+['PLATINUM','Platinum','Commodity','PLATINUM',null,'PL=F','XPT_USD'],
+['PALLADIUM','Palladium','Commodity','PALLADIUM',null,'PA=F','XPD_USD'],
+['CORN','Corn','Commodity','CORN',null,'ZC=F',null],
+['WHEAT','Wheat','Commodity','WHEAT',null,'ZW=F',null],
+['SOYBEAN','Soybean','Commodity','SOYBEAN',null,'ZS=F',null],
+['COFFEE','Coffee','Commodity','COFFEE',null,'KC=F',null],
+['SUGAR','Sugar','Commodity','SUGAR',null,'SB=F',null],
+['COCOA','Cocoa','Commodity','COCOA',null,'CC=F',null],
+['COTTON','Cotton','Commodity','COTTON',null,'CT=F',null],
+];
+const FXCCY=['EUR','GBP','USD','JPY','CHF','AUD','NZD','CAD'];
+for(let i=0;i<FXCCY.length;i++)for(let j=0;j<FXCCY.length;j++){if(i===j)continue;
+ const a=FXCCY[i],b=FXCCY[j];
+ // Sirf aam traded order rakho taake duplicate ultay pair na hon
+ const order={EUR:0,GBP:1,AUD:2,NZD:3,USD:4,CAD:5,CHF:6,JPY:7};
+ if(order[a]>order[b])continue;
+ SYMBOLS.push([a+'/'+b,a+'/'+b+' Forex','Forex',a+'/'+b,null,a+b+'=X',a+'_'+b]);}
+['SEK','NOK','DKK','PLN','HUF','CZK','TRY','ZAR','MXN','SGD','HKD','KRW','INR','CNY','THB','IDR','PHP','MYR','BRL','RUB','ILS','AED','SAR','PKR'].forEach(c=>{
+ SYMBOLS.push(['USD/'+c,'USD/'+c+' Forex','Forex','USD/'+c,null,'USD'+c+'=X',null]);});
+const CRYPTOS=['BTC','ETH','SOL','XRP','DOGE','ADA','AVAX','LINK','DOT','MATIC','LTC','BCH','NEAR','UNI','ATOM','XLM','ETC','FIL','APT','ARB','OP','INJ','SUI','PEPE','SHIB','TRX','TON','BNB','ICP','HBAR','VET','ALGO','FTM','SAND','MANA','AXS','AAVE','MKR','GRT','IMX','STX','RNDR','TAO','SEI','JUP','WIF','BONK','FLOKI','ENA','ONDO','PYTH','JTO','DYDX','LDO','CRV','SNX','COMP','SUSHI','YFI','ZEC','DASH','XMR','EOS','XTZ','THETA','FLOW','KAVA','ROSE','ZIL','ENJ','CHZ','GALA','APE','LRC','1INCH','BAT','ZRX','QTUM','IOTA','NEO','KSM','WAVES','MINA','CELO','ANKR','ONE','HOT','IOST','ONT','ZRX','UMA','BNT','OCEAN','RSR','SKL','CTSI','STORJ','AR','KDA','GLM','COTI','JASMY','LPT','MASK','ACH','PERP','FXS','CVX','SPELL','LOOKS','RARE','SUPER','POWR','REQ','ELF','DENT','WIN','BTT','TRX'];
+[...new Set(CRYPTOS)].forEach(c=>SYMBOLS.push([c+'/USDT',c+' Crypto','Crypto',c+'/USD',c+'-USDT-SWAP',c+'-USD',null]));
+let curSymbol=SYMBOLS[0];
+try{let savedSym=localStorage.getItem('curSymbol');let f=SYMBOLS.find(x=>x[0]===savedSym);if(f)curSymbol=f;}catch(e){}
+let symCat='All';
+function symFeeds(sym){let f=[];if(sym[3])f.push('TwelveData');if(sym[4])f.push('OKX');if(sym[5])f.push('Yahoo');if(sym[6])f.push('OANDA');return f.join(' / ');}
+function renderSymbols(){
+ const cats=['All','Commodity','Forex','Crypto'];
+ document.getElementById('symCats').innerHTML=cats.map(c=>'<button class="'+(symCat===c?'on':'')+'" onclick="symCat=\''+c+'\';renderSymbols()">'+c+'</button>').join('');
+ const q=(document.getElementById('symSearch').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ const list=SYMBOLS.filter(x=>(symCat==='All'||x[2]===symCat)&&(!q||(x[0]+x[1]).toUpperCase().replace(/[^A-Z0-9]/g,'').includes(q))).slice(0,80);
+ document.getElementById('symList').innerHTML=list.map(x=>'<div class="row" style="cursor:pointer" onclick="setSymbol(\''+x[0]+'\')"><span><b>'+x[0]+'</b> '+x[1]+'</span><span class="sub">'+x[2]+' · '+symFeeds(x)+'</span></div>').join('')||'<div class="small">Koi symbol nahi mila.</div>';
+ document.getElementById('symInfo').innerHTML='Selected: <b>'+curSymbol[0]+' — '+curSymbol[1]+'</b> ('+curSymbol[2]+'). Available feeds: '+symFeeds(curSymbol)+'. Jo feed selected hai agar wo is symbol ko support na kare to available feed se data aayega aur label me wazeh likha hoga.';
+ const t=document.getElementById('spotTitle');if(t)t.textContent=curSymbol[0]+' LIVE PRICE';
+}
+function setSymbol(code){let f=SYMBOLS.find(x=>x[0]===code);if(!f)return;curSymbol=f;
+ try{localStorage.setItem('curSymbol',code);}catch(e){}
+ viewOffset=0;htfZones=[];htfRespect=[];allActiveTrades=[];allClosedTrades=[];allFormingTrades=[];allTfAnalysis={};allTfSummary={};watchByTf={};allActiveScanKey='';spot=null;candles=[];analysis=null;renderSymbols();loadCandles(false);tick();}
+
+let curFeed=localStorage.getItem('curFeed')||'okx'; // website default: OKX Gold, baghair key
+const FEEDS=[['twelvedata','TwelveData'],['okx','OKX Gold'],['yahoo','Yahoo GC=F'],['fxcm','FXCM'],['oanda','OANDA']];
+function secGet(n){try{return window.AndroidBridge?AndroidBridge.getSecret(n):(localStorage.getItem('sec_'+n)||'');}catch(e){return '';}}
+function secSet(n,v){try{if(window.AndroidBridge)AndroidBridge.saveSecret(n,v);else localStorage.setItem('sec_'+n,v);}catch(e){}}
+function secClear(n){try{if(window.AndroidBridge)AndroidBridge.clearSecret(n);localStorage.removeItem('sec_'+n);}catch(e){}}
+function renderFeedBtns(){document.getElementById('feedBtns').innerHTML=FEEDS.map(f=>`<button data-feed="${f[0]}" onclick="setFeed('${f[0]}')">${f[1]}</button>`).join('');
+document.querySelectorAll('[data-feed]').forEach(b=>b.classList.toggle('on',b.dataset.feed===curFeed));}
+function setFeed(f){curFeed=f;allActiveTrades=[];allClosedTrades=[];allFormingTrades=[];allTfAnalysis={};allTfSummary={};watchByTf={};allActiveScanKey='';localStorage.setItem('curFeed',f);renderFeedBtns();viewOffset=0;htfZones=[];htfRespect=[];document.getElementById('feedLabel').textContent='Feed: '+FEEDS.find(x=>x[0]===f)[1]+' load ho raha hai (cache ho to wahi chalega, credits zaya nahi honge)...';loadCandles(false);}
+const tabs=[['chart','Chart'],['active','Trades'],['news','News'],['fund','Fundamentals'],['history','History'],['alerts','Alerts'],['learning','Learning'],['calc','Calculator'],['journal','Journal'],['chat','Chat']];
+document.getElementById('tabs').innerHTML=tabs.map(t=>`<button data-t="${t[0]}" onclick="showTab('${t[0]}')">${t[1]}</button>`).join('');
+let curTab='chart';function tabVisible(id){const e=document.getElementById('tab-'+id);return e&&!e.classList.contains('hidden');}
+function showTab(id){curTab=id;tabs.forEach(t=>{document.getElementById('tab-'+t[0]).classList.toggle('hidden',t[0]!==id);
+document.querySelector(`[data-t="${t[0]}"]`).classList.toggle('on',t[0]===id);});
+setTimeout(()=>{if(curTab!==id)return;if(id==='active'&&typeof renderSetups==='function')renderSetups();if(id==='alerts'){renderNotifPermStatus();renderAlertLog();}if(id==='news')loadNews(false);if(id==='fund')loadAutoFundamentals(false);if(id==='history'&&typeof renderHistory==='function')renderHistory(true);if(id==='chat')initChat();},30);}
+showTab('chart');
+document.getElementById('tfBtns').innerHTML=Object.keys(TFS).map(t=>`<button data-tf="${t}" onclick="setTF('${t}')">${t}</button>`).join('');
+function setTF(t){curTF=t;viewOffset=0;htfZones=[];htfRespect=[];document.querySelectorAll('[data-tf]').forEach(b=>b.classList.toggle('on',b.dataset.tf===t));loadCandles(false);}
+async function loadSpot(){if(curSymbol[0]!=='XAU/USD')return;try{let r=await fetch('https://api.gold-api.com/price/XAU');let j=await r.json();spot=j.price;
+document.getElementById('spot').textContent=fmtPrice(spot);updateLivePriceEls();}catch(e){}}
+const OAGRAN={M5:'M5',M15:'M15',M30:'M30',H1:'H1',H2:'H2',H4:'H4',D1:'D',W1:'W'};
+const TDINT={M5:'5min',M15:'15min',M30:'30min',H1:'1h',H2:'2h',H4:'4h',D1:'1day',W1:'1week'};
+const TDTTL={M5:120,M15:300,M30:300,H1:600,H2:900,H4:1800,D1:3600,W1:21600}; // seconds cache — free limit 8/min, 800/day ka khayal
+const TFPERIOD={M5:300,M15:900,M30:1800,H1:3600,H2:7200,H4:14400,D1:86400,W1:604800};
+// Cache kabhi purana structure na dikhaye: cache ki aakhri candle band ho
+// chuki ho (us ka period guzar gaya ho) to cache STALE hai — TTL ke andar
+// honay ke bawajood fresh candles lazmi aayengi, taake BoS hotay hi naye
+// 1/2/MB levels auto shift hon, har timeframe par.
+function cacheStale(cs,tf){if(!cs||!cs.length)return true;let last=cs[cs.length-1];let per=TFPERIOD[tf]||3600;return Date.now()/1000>=last.t+per;}
+let tdCache={},lastSource='',tdLimitMsg='',tdStatusMsg='',tdFetchTimes=[];
+try{tdCache=JSON.parse(localStorage.getItem('tdCache')||'{}');}catch(e){tdCache={};}
+function tdSaveCache(){try{localStorage.setItem('tdCache',JSON.stringify(tdCache));}catch(e){}}
+function tdParseDateTime(v){let d=String(v).trim();if(d.length===10)d+=' 00:00:00';return Date.parse(d.replace(' ','T')+'Z')/1000;}
+function tdErrorText(code,msg){let m=String(msg||'').toLowerCase();
+if(code===401||m.includes('api key')||m.includes('apikey')||m.includes('invalid'))return 'API key ghalat lag rahi hai — TwelveData dashboard se key dobara copy karke neeche Save karo.';
+if(code===403)return 'TwelveData ne access mana kiya (403) — plan/symbol permission check karo.';
+if(code===429||m.includes('limit')||m.includes('credit'))return 'Free limit khatam hai (8 credits/minute ya 800/day) — thodi dair baad try karo, credits kal reset honge.';
+return 'TwelveData error ('+(code||'?')+') — internet check karke Refresh dabao.';}
+function tdCreditsToday(){let d=new Date().toISOString().slice(0,10);let j=JSON.parse(localStorage.getItem('tdCredits')||'{}');
+return j.d===d?j.n:0;}
+function tdCountCredit(){let d=new Date().toISOString().slice(0,10);let j=JSON.parse(localStorage.getItem('tdCredits')||'{}');
+if(j.d!==d)j={d,n:0};j.n++;localStorage.setItem('tdCredits',JSON.stringify(j));return j.n;}
+
+// Candle fetch par timeout LAZMI hai: pehle direct fetch() bina timeout ke
+// tha, slow net par OKX ke 3 pages latak jate thay aur "load ho raha hai"
+// atka rehta tha. OKX/Yahoo native bridge se aayenge (CORS/UA masla nahi,
+// Yahoo WebView se block/429 deta hai), bridge na ho to timeout wala fetch.
+async function fetchTextTimeout(url,ms){
+  const ctl=(typeof AbortController!=='undefined')?new AbortController():null;
+  const to=ctl?setTimeout(()=>{try{ctl.abort();}catch(e){}},ms||12000):null;
+  try{const r=await fetch(proxyUrl(url),ctl?{signal:ctl.signal}:undefined);
+    if(to)clearTimeout(to);
+    if(!r.ok)throw new Error('http '+r.status);
+    return await r.text();
+  }catch(e){if(to)clearTimeout(to);throw e;}
+}
+async function fetchJsonBridgeFirst(url){
+  try{const t=await bridgeFetch(url,18000);if(t)return JSON.parse(t);}catch(e){}
+  const t=await fetchTextTimeout(url,12000);return JSON.parse(t);
+}
+async function fetchFallback(tf,sym){sym=sym||curSymbol;let[iv,rg]=TFS[tf];if(!sym[5])throw new Error('yahoo symbol nahi');
+let j=await fetchJsonBridgeFirst(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym[5])}?interval=${iv}&range=${rg}`);let res=j.chart.result[0];let q=res.indicators.quote[0];
+let cs=res.timestamp.map((t,i)=>({t,o:q.open[i],h:q.high[i],l:q.low[i],c:q.close[i]})).filter(x=>x.o!=null);
+if(tf==='H4'||tf==='H2'){let step=tf==='H4'?4:2;let out=[];for(let i=0;i<cs.length;i+=step){let g=cs.slice(i,i+step);if(g.length)out.push({t:g[0].t,o:g[0].o,h:Math.max(...g.map(x=>x.h)),l:Math.min(...g.map(x=>x.l)),c:g[g.length-1].c});}cs=out;}
+return cs;}
+async function fetchTwelveData(tf,force,keyOverride){let key=keyOverride||secGet('twelvedata_key');
+if(!key){tdStatusMsg='TwelveData key nahi lagi — neeche card me key enter karke Save dabao.';throw new Error('nokey');}
+let now=Date.now()/1000;let c=tdCache[curSymbol[0]+'|'+tf]||(curSymbol[0]==='XAU/USD'?tdCache[tf]:null);
+if(c&&c.cs&&c.cs.length&&!force&&!keyOverride&&(now-c.at)<TDTTL[tf]&&!cacheStale(c.cs,tf)){tdStatusMsg='Cache se chal raha hai (credits bach rahe hain), last update '+new Date(c.at*1000).toLocaleTimeString('en-GB',{timeZone:'Asia/Karachi'})+' PKT.';return c.cs;}
+if(tdCreditsToday()>=790){tdLimitMsg='TwelveData free limit qareeb khatam hai (800 credits/day) — cache/fallback chal raha hai, kal limit reset hogi.';tdStatusMsg=tdLimitMsg;if(c&&c.cs)return c.cs;throw new Error('limit');}
+let url='https://api.twelvedata.com/time_series?symbol='+encodeURIComponent(curSymbol[3]||curSymbol[0])+'&interval='+TDINT[tf]+'&outputsize=300&timezone=UTC&apikey='+encodeURIComponent(key);
+let r,j;tdFetchTimes.push(Date.now());try{const t=await fetchTextTimeout(url,15000);j=JSON.parse(t);r={status:200};}catch(e){tdStatusMsg='TwelveData server se rabta nahi hua — internet check karo.';if(c&&c.cs)return c.cs;throw new Error('network');}
+tdCountCredit();
+if(j.status==='error'||!j.values){tdStatusMsg=tdErrorText(j.code||r.status,j.message);
+if(r.status===429||String(j.message||'').toLowerCase().match(/limit|credit/))tdLimitMsg=tdStatusMsg;
+if(c&&c.cs&&c.cs.length)return c.cs;throw new Error('td '+(j.code||r.status));}
+let cs=j.values.map(v=>({t:tdParseDateTime(v.datetime),o:+v.open,h:+v.high,l:+v.low,c:+v.close}))
+.filter(x=>isFinite(x.t)&&isFinite(x.c)).reverse();
+if(!cs.length){tdStatusMsg='TwelveData se candles khaali aayi hain — Refresh dabao.';throw new Error('empty');}
+tdCache[curSymbol[0]+'|'+tf]={at:now,cs};tdSaveCache();tdLimitMsg='';
+tdStatusMsg='TwelveData connected hai, last update '+new Date(now*1000).toLocaleTimeString('en-GB',{timeZone:'Asia/Karachi'})+' PKT.';
+return cs;}
+async function fetchOanda(tf){if(!curSymbol[6])throw new Error('oanda symbol nahi');let tok=secGet('oanda_token')||localStorage.getItem('oaToken')||'';
+if(!tok)throw new Error('notoken');
+const ctl=(typeof AbortController!=='undefined')?new AbortController():null;
+const to=ctl?setTimeout(()=>{try{ctl.abort();}catch(e){}},15000):null;
+let r;try{r=await fetch('https://api-fxpractice.oanda.com/v3/instruments/'+curSymbol[6]+'/candles?granularity='+OAGRAN[tf]+'&count=500&price=M',Object.assign({headers:{Authorization:'Bearer '+tok}},ctl?{signal:ctl.signal}:{}));}finally{if(to)clearTimeout(to);}
+if(!r.ok)throw new Error('oanda '+r.status);let j=await r.json();
+return j.candles.map(c=>({t:Date.parse(c.time)/1000,o:+c.mid.o,h:+c.mid.h,l:+c.mid.l,c:+c.mid.c}));}
+
+function cleanCandles(cs){cs=(cs||[]).filter(c=>c&&isFinite(c.t)&&isFinite(c.o)&&isFinite(c.h)&&isFinite(c.l)&&isFinite(c.c)&&c.h>=c.l)
+.sort((a,b)=>a.t-b.t);let out=[],seen={};
+for(let c of cs){if(seen[c.t])continue;seen[c.t]=1;
+let prev=out[out.length-1];
+// Market band (weekend) ki flat candles hatao: o=h=l=c aur pichli candle jaisi hi price
+if(prev&&c.o===c.h&&c.h===c.l&&c.l===c.c&&c.c===prev.c)continue;
+out.push(c);}return out;}
+const OKXBAR={M5:'5m',M15:'15m',M30:'30m',H1:'1H',H2:'2H',H4:'4H',D1:'1Dutc',W1:'1Wutc'};
+async function fetchOKX(tf){if(!curSymbol[4])throw new Error('okx symbol nahi');let bar=OKXBAR[tf];let all=[],after='';
+for(let page=0;page<3;page++){let url='https://www.okx.com/api/v5/market/'+(page===0?'candles':'history-candles')+'?instId='+curSymbol[4]+'&bar='+bar+'&limit=100'+(after?'&after='+after:'');
+let j;try{j=await fetchJsonBridgeFirst(url);}catch(e){if(all.length)break;throw e;}
+if(j.code!=='0'||!j.data||!j.data.length)break;
+let rows=j.data.map(d=>({t:+d[0]/1000,o:+d[1],h:+d[2],l:+d[3],c:+d[4]}));
+all=all.concat(rows);after=String(+j.data[j.data.length-1][0]);
+if(j.data.length<100)break;}
+if(!all.length)throw new Error('okx empty');
+return cleanCandles(all);}
+let feedCache={}; // feed|tf -> {cs,source,fallback,basis,at} — feed switch par cache, force-fetch nahi
+let loadSeq=0; // race guard: purani load ka result nayi load ko overwrite nahi karega
+let isFallback=false,lastBasis='';
+async function fetchCandlesFor(tf,feed,force,ttlSec){
+  const key=feed+'|'+curSymbol[0]+'|'+tf;
+  const cached=feedCache[key];
+  if(!force&&cached&&(Date.now()-cached.at)<(ttlSec||25)*1000&&!cacheStale(cached.cs,tf))return cached;
+  let result=null;
+  if(feed==='twelvedata'){
+    try{const cs=await fetchTwelveData(tf,force);
+      result={cs,source:'TwelveData '+curSymbol[0]+' ('+curSymbol[2]+')',fallback:false,basis:'twelvedata-'+curSymbol[0]};}
+    catch(e){const cs=await fetchFallback(tf);
+      result={cs,source:'Yahoo '+curSymbol[5]+' fallback — TwelveData nahi chal rahi: '+tdStatusMsg,fallback:true,basis:'yahoo-'+curSymbol[0]};}
+  }else if(feed==='okx'){
+    try{const cs=await fetchOKX(tf);
+      result={cs,source:'OKX '+curSymbol[4]+' (perpetual swap, asal spot nahi)',fallback:false,basis:'okx-'+curSymbol[0]};}
+    catch(e){const cs=await fetchFallback(tf);
+      result={cs,source:'Yahoo '+curSymbol[5]+' fallback (OKX is symbol par nahi chali)',fallback:true,basis:'yahoo-'+curSymbol[0]};}
+  }else if(feed==='yahoo'){
+    const cs=await fetchFallback(tf);
+    result={cs,source:'Yahoo '+curSymbol[5]+' ('+curSymbol[1]+')',fallback:curSymbol[0]==='XAU/USD',basis:'yahoo-'+curSymbol[0]};
+  }else if(feed==='oanda'){
+    try{const cs=await fetchOanda(tf);
+      result={cs,source:'OANDA '+curSymbol[6]+' SPOT',fallback:false,basis:'oanda-'+curSymbol[0]};}
+    catch(e){const cs=await fetchFallback(tf);
+      result={cs,source:'Yahoo '+curSymbol[5]+' fallback (OANDA '+(e.message==='notoken'?'token nahi laga':'is symbol par nahi chali')+')',fallback:true,basis:'yahoo-'+curSymbol[0]};}
+  }else{ // fxcm — asal candles SDK milne par, tab tak labeled fallback
+    const cs=await fetchFallback(tf);
+    result={cs,source:'Yahoo '+curSymbol[5]+' fallback (FXCM candles SDK milne par chalengi)',fallback:true,basis:'yahoo-'+curSymbol[0]};
+  }
+  result.cs=cleanCandles(result.cs);
+  result.at=Date.now();
+  feedCache[key]=result;
+  return result;
+}
+function feedLabelText(){let base='Feed: '+FEEDS.find(f=>f[0]===curFeed)[1]+' | Candles: '+lastSource+' | '+curTF;
+if(curFeed==='twelvedata')base+=' | Aaj ke credits (app ka hisaab): '+tdCreditsToday()+'/800 | '+tdStatusMsg;
+if(tdLimitMsg)base+=' | '+tdLimitMsg;
+return base;}
+function updateFallbackBanner(){
+  const el=document.getElementById('fallbackBanner');if(!el)return;
+  if(isFallback){
+    el.style.display='block';
+    el.innerHTML='⚠ CHART FALLBACK FEED PAR HAI — SELECTED FEED KA DATA NAHI<br>'
+      +'<span style="font-size:13px;font-weight:600">Wajah: '+esc(lastSource)+'. Fallback price asal feed se mukhtalif ho sakti hai — marking/analysis ehtiyat se karo, is par trade ka faisla mat lo. '
+      +(curFeed==='twelvedata'?'TwelveData key/limit check karke neeche Save karo ya Refresh dabao.':'Asal spot ke liye TwelveData/OANDA feed lagao.')+'</span>';
+  }else{
+    el.style.display='none';el.innerHTML='';
+  }
+}
+let loadInFlight=null; // {key,seq} — ek waqt me ek hi candle load
+let loadRetryCount=0,loadRetryTimer=null;
+function candleCacheSave(key,res){
+  try{const store=JSON.parse(localStorage.getItem('candleCache')||'{}');
+    store[key]={cs:res.cs.slice(-300),source:res.source,fallback:res.fallback,basis:res.basis,at:res.at};
+    // sirf aakhri 12 entries rakho, storage na bhare
+    const keys=Object.keys(store).sort((a,b)=>store[b].at-store[a].at);
+    keys.slice(12).forEach(k=>delete store[k]);
+    localStorage.setItem('candleCache',JSON.stringify(store));}catch(e){}
+}
+function candleCacheLoad(key){
+  try{const store=JSON.parse(localStorage.getItem('candleCache')||'{}');const c=store[key];
+    if(c&&c.cs&&c.cs.length>=30)return c;}catch(e){}
+  return null;
+}
+function showCandleError(){
+  const msg='Candle data load nahi hua — internet slow/band lag raha hai. '
+    +(candles.length?'Chart par purani cached candles hain, fresh data aate hi update ho jayega. ':'');
+  document.getElementById('feedLabel').innerHTML=esc(msg)
+    +'<button style="background:#f59e0b;color:#111;border:none;border-radius:6px;padding:4px 14px;font-weight:700" onclick="loadCandles(true)">Dobara Try Karo</button>';
+  document.getElementById('htfInfo').textContent=msg;
+  if(!candles.length)document.getElementById('setups').innerHTML='<div class="card small">Analysis ke liye candles chahiye jo abhi load nahi huin. Internet check karke <b>Dobara Try Karo</b> dabao — app khud bhi dobara try karegi.</div>';
+}
+async function loadCandles(force){
+  const tf=curTF,feed=curFeed,sym=curSymbol[0];
+  const key=feed+'|'+sym+'|'+tf;
+  // ASAL BUG: har 45s interval aur har tick (candle band honay par) naya
+  // load shuru karke loadSeq barha deta tha — slow net par purana load
+  // jawab laata bhi tha to discard ho jata tha, load kabhi mukammal nahi
+  // hota tha. Ab wahi load chal raha ho to naya shuru nahi hoga.
+  if(loadInFlight&&loadInFlight.key===key&&!force)return;
+  const seq=++loadSeq;
+  loadInFlight={key,seq};
+  // Cache foran dikhao (app restart / feed switch par khaali chart nahi),
+  // fresh data peeche aata rahega.
+  if(!candles.length||force){
+    const cached=candleCacheLoad(key);
+    if(cached&&seq===loadSeq){
+      candles=cleanCandles(cached.cs);lastSource=cached.source+' (cached)';isFallback=cached.fallback;lastBasis=cached.basis;
+      document.getElementById('feedLabel').textContent=feedLabelText()+' | Fresh data aa raha hai…';
+      updateFallbackBanner();analyzeAndRender();
+    }
+  }
+  try{
+    const res=await fetchCandlesFor(tf,feed,!!force,25);
+    if(loadInFlight&&loadInFlight.seq===seq)loadInFlight=null;
+    if(seq!==loadSeq||tf!==curTF||feed!==curFeed||sym!==curSymbol[0])return;
+    loadRetryCount=0;
+    candles=res.cs;lastSource=res.source;isFallback=res.fallback;lastBasis=res.basis;
+    candleCacheSave(key,res);
+    document.getElementById('feedLabel').textContent=feedLabelText();
+    updateFallbackBanner();
+    analyzeAndRender();
+    loadHTF(seq,tf,feed,res.basis);
+  }catch(e){
+    if(loadInFlight&&loadInFlight.seq===seq)loadInFlight=null;
+    if(seq!==loadSeq||tf!==curTF||feed!==curFeed)return;
+    showCandleError();
+    // Khud dobara try (backoff), taake user atka na rahe
+    if(loadRetryCount<5){loadRetryCount++;
+      clearTimeout(loadRetryTimer);
+      loadRetryTimer=setTimeout(()=>{if(!document.hidden)loadCandles(false);},loadRetryCount*10000);}
+  }
+}
+
+// ===== Engine-based analysis (Lectures 1-33) =====
+const fmt=n=>n==null||!isFinite(n)?'—':Number(n).toFixed(Math.abs(n)<10?5:Math.abs(n)<100?3:2);
+const fmtPrice=n=>n==null||!isFinite(n)?'—':(curSymbol[2]==='Forex'?fmt(n):'$'+fmt(n));
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+function applicableHtfZones(){
+  // Sirf current TF se bare HTF zones block/cap kar sakte hain (H4/Daily/Weekly).
+  const rank={'H4':4,'Daily':5,'Weekly':6};
+  const curRank={'M5':0,'M15':1,'M30':2,'H1':3,'H2':3.5,'H4':4,'D1':5,'W1':6}[curTF];
+  return htfZones.filter(h=>rank[h.tf]>curRank);
+}
+// Lecture 27 trading style — persisted choice, default Intraday (recommended)
+let tradingStyle='intraday';
+try{let sv=localStorage.getItem('tradingStyle');if(sv&&window.SBTEngine&&SBTEngine.TRADING_STYLES[sv])tradingStyle=sv;}catch(e){}
+function setTradingStyle(id){
+  if(!window.SBTEngine||!SBTEngine.TRADING_STYLES[id])return;
+  tradingStyle=id;
+  try{localStorage.setItem('tradingStyle',id);}catch(e){}
+  renderTradingStyles();renderSetups();
+}
+function renderTradingStyles(){
+  const el=document.getElementById('styleBtns');if(!el||!window.SBTEngine)return;
+  const styles=Object.values(SBTEngine.TRADING_STYLES);
+  el.innerHTML=styles.map(st=>'<button data-style="'+st.id+'" class="'+(tradingStyle===st.id?'on':'')+'" onclick="setTradingStyle(\''+st.id+'\')">'+esc(st.label)+(st.recommended?' ★ Recommended':'')+(st.id==='hybrid'?' — Not Recommended':'')+(st.id==='scalping'?' — Not Recommended':'')+'</button>').join('');
+  const info=document.getElementById('styleInfo');
+  if(info)info.innerHTML='<b>'+esc(SBTEngine.styleGuidance(tradingStyle).text)+'</b>';
+}
+function analyzeAndRender(){
+  const cs=candles.slice(-600);
+  if(!window.SBTEngine||cs.length<30){
+    analysis=null;
+    document.getElementById('htfInfo').textContent=cs.length?'Candles kam hain ('+cs.length+') — analysis ke liye kam az kam 30 candles chahiye.':'Candle data load ho raha hai...';
+    document.getElementById('setups').innerHTML='<div class="card small">Abhi analysis nahi ho sakta — candles load honay do.</div>';
+    return;
+  }
+  const zones=applicableHtfZones();
+  // Body close lazmi hai (Lecture 3): jo candle abhi ban rahi hai (forming)
+  // wo analysis me shamil nahi — warna BoS/MSS/setup candle band honay se
+  // pehle flip hota rahega. Chart par wo candle live tick se move karegi.
+  const period=(typeof TFSEC!=='undefined'&&TFSEC[curTF])||3600;
+  const lastC=cs[cs.length-1];
+  const forming=lastC&&Date.now()/1000<lastC.t+period&&Date.now()/1000>=lastC.t;
+  const analysisCs=forming&&cs.length>31?cs.slice(0,-1):cs;
+  const dailyRespect=htfRespect.find(r=>r.label==='Daily');
+  const h1Respect=htfRespect.find(r=>r.label==='H1');
+  const h4Respect=htfRespect.find(r=>r.label==='H4');
+  const a=SBTEngine.analyze(analysisCs,zones,{tf:curTF,dailyDir:dailyRespect?dailyRespect.dir:null,h1Dir:h1Respect?h1Respect.dir:null,h4Dir:h4Respect?h4Respect.dir:null});
+  a.cs=cs;a.formingCandle=!!forming;analysis=a;
+  try{levelInfo=SBTEngine.levelActionNotes(a,curTF,zones);}catch(e){levelInfo={chartZones:[],notes:[]};}
+  renderHtfInfo();renderStructureSummary();draw();if(tabVisible('active'))renderSetups();else if(analysis&&analysis.setups){analysis.setups.forEach(s=>maybeAlert(s,curTF));updateWatchFor(curTF,analysis.setups,analysis.cs||candles);}
+}
+function renderHtfInfo(){
+  const el=document.getElementById('htfInfo');if(!el||!analysis)return;
+  const a=analysis;
+  let html='<b>Higher Timeframe Respect (Lecture 13-15, 24):</b> Primary timeframe H1 hai, directional structure properly le kar chalna hai. Chart par sirf '+curTF+' ki marking hai, higher timeframe ki maloomat neeche likh kar hai.<br>';
+  if(htfRespect.length){
+    html+=htfRespect.map(r=>'<b>'+esc(r.label)+(r.label==='H1'?' ★':'')+':</b> <span class="'+(r.dir===1?'buy':'sell')+'">'+(r.dir===1?'Bullish (buyer)':'Bearish (seller)')+'</span>'+(r.label==='H1'?' — primary timeframe (Lecture 13)':'')).join(' &nbsp;|&nbsp; ')+'<br>';
+    html+=htfRespect.filter(r=>r.reason).map(r=>'<span class="sub"><b>'+esc(r.label)+' direction ki wajah:</b> '+esc(r.reason)+'</span>').join('<br>')+'<br>';
+  }else{
+    html+='Higher timeframe (H4/Daily/Weekly) data load ho raha hai...<br>';
+  }
+  // Governing timeframe: sab se bara TF jis ke unmitigated level par price hai, warna H1.
+  const zones=applicableHtfZones();
+  const rank=tf=>tf==='Weekly'?0:tf==='Daily'?1:2;
+  const inside=zones.filter(h=>!h.zone.mitigated&&a.lastPrice>=h.zone.bottom&&a.lastPrice<=h.zone.top)
+    .sort((x,y)=>rank(x.tf)-rank(y.tf))[0];
+  if(inside){
+    const z=inside.zone;
+    html+='<b>'+esc(inside.tf)+' govern kar raha hai:</b> Price '+esc(inside.tf)+' ke '+(z.dir===1?'buying area (demand/OB)':'selling area (supply/OB)')+' '+fmt(z.bottom)+'–'+fmt(z.top)+' par hai. Is se chhote timeframe ki '+(z.dir===1?'sell':'buy')+' ignore karo, chahe model ban raha ho. Jab tak '+esc(inside.tf)+' ka level fail na ho jaye (candle close level ke paar) ya wahan directional structure '+(z.dir===1?'buy':'sell')+' direction me na ban jaye, sirf '+esc(inside.tf)+' ki direction ke setups ka wait hoga (Lecture 13/14).<br>';
+  }else{
+    const h1=htfRespect.find(r=>r.label==='H1');
+    const h1dir=h1?h1.dir:(curTF==='H1'?a.dir:null);
+    html+='<b>H1 govern kar raha hai:</b> Price kisi bare timeframe (H4/Daily/Weekly) ke level par nahi hai — H1 primary timeframe hai'+(h1dir?(': H1 '+(h1dir===1?'buy':'sell')+' structure hai to '+(h1dir===1?'buy':'sell')+' setups follow karo'):'')+'. Jaise hi price H4/Daily/Weekly ke level se interact kare, H1 ignore karke bare timeframe ki direction ka wait hoga (Lecture 13). M30/M15/M5 sirf entry aur chhote SL ke liye hain, confirmation bare timeframe se (Lecture 24).<br>';
+  }
+  const htfS=(a.setups||[]).find(x=>x.htfCap!=null&&(x.status==='ACTIVE'||x.status==='FORMING'));
+  if(htfS){
+    const reached=spot!=null&&(htfS.dir===1?spot>=htfS.htfCap:spot<=htfS.htfCap);
+    html+='<br><b style="color:#f87171">'+esc(htfS.htfTf||'HTF')+' level '+fmt(htfS.htfCap)+' chart par halki dotted line se mark hai — TP wahan tak rakha hai.</b> '
+      +(reached?'<b>Price is level par AA GAYI hai — breakeven kar do, phir break/fail ya rejection + directional structure ka wait karo.</b>'
+        :'Price abhi level se '+(spot!=null?fmt(Math.abs(spot-htfS.htfCap)):'—')+' door hai; price wahan jaye gi to yahan bata diya jaye ga ke level aa gaya hai.')+'<br>';
+  }
+  html+='Usool har jori par yehi hai: Daily ka level aa jaye to H4 tab tak nahi dekhna jab tak Daily ka level fail na ho jaye ya wahan H4 ka directional structure na ban jaye; H4 ka level ho to H1 isi tarah rukega. Opposite direction me priority hamesha bare timeframe ko hai.';
+  if(levelInfo&&levelInfo.notes.length){
+    html+='<br><br><b>Levels — Price Yahan Aaye To Kya Hoga:</b>';
+    levelInfo.notes.forEach(n=>{
+      html+='<br><b class="'+(n.dir===1?'buy':'sell')+'">'+esc(n.title)+'</b> '+esc(n.range)+' <span class="sub">('+esc(n.distance)+')</span><br>'+esc(n.note);
+    });
+  }
+  el.innerHTML=html;
+}
+function renderStructureSummary(){
+  const el=document.getElementById('structureInfo');if(!el||!analysis)return;
+  const a=analysis;
+  let html='<b>Structure Summary ('+curTF+'):</b> <span class="'+(a.dir===1?'buy':'sell')+'">'+(a.dir===1?'Bullish':'Bearish')+'</span> · phase '+esc(a.phase)
+    +(a.dirReason?'<br><span class="sub"><b>Direction ki wajah:</b> '+esc(a.dirReason)+'</span>':'')
+    +(a.structureInfo?'<br><b>External / Internal (Lecture 5/24):</b> '+(a.structureInfo.external?esc(a.structureInfo.external.label)+' '+fmt(a.structureInfo.external.price)+' par hua tha':'External MSS is data window se peeche hai')+' · Ab '+(a.structureInfo.internal&&a.structureInfo.internal.active?'internal directional <b>1(i)-2(i)-3(i)</b> chal raha hai (chhoti marking)':'main/external <b>1-2-3</b> chal raha hai (capital marking)')+(a.structureInfo.aligned?' · dono align hain':' · <b class="red">align nahi — bias external ke saath hai</b>')+'<br><span class="sub">'+esc(a.structureInfo.followNote)+'</span>':'')
+    +'<br>'+(a.structureInfo&&a.structureInfo.internal&&a.structureInfo.internal.active?'1(i): '+fmt(a.p1&&a.p1.price)+' · 2(i): '+fmt(a.p2&&a.p2.price)+' · 3(i): '+fmt(a.p3&&a.p3.price):'1: '+fmt(a.p1&&a.p1.price)+' · 2: '+fmt(a.p2&&a.p2.price)+' · 3: '+fmt(a.p3&&a.p3.price))
+    +(a.nextMinor?'<br><b>Auto structure update:</b> <span class="sub">'+esc(a.nextMinor.note)+'</span>':'')
+    +(a.fiveWaves?'<br><b>Five Waves (Lecture 5):</b> '+esc(a.fiveWaves.status):'')
+    +'<br>MB (wick-only): '+(a.mb?fmt(a.mb.bottom)+'–'+fmt(a.mb.top):'—')
+    +' · Area of 2: '+(a.zone2?fmt(a.zone2.bottom)+'–'+fmt(a.zone2.top):'—')
+    +'<br>Dealing Range: '+(a.dealingRange?fmt(a.dealingRange.bottom)+'–'+fmt(a.dealingRange.top):'—')
+    +'<br>Fib retracement 23–38%: '+(a.fibRetr?fmt(Math.min(a.fibRetr.p23,a.fibRetr.p38))+'–'+fmt(Math.max(a.fibRetr.p23,a.fibRetr.p38)):'—')
+    +' · 50%: '+fmt(a.fibRetr&&a.fibRetr.p50)+' · 61.8%: '+fmt(a.fibRetr&&a.fibRetr.p618)
+    +(a.overextended?' · <b>OverExtended Wave</b> (Lecture 20)':'')
+    +'<br>Fib target 141–161%: '+(a.fibTargets?fmt(Math.min(a.fibTargets.low,a.fibTargets.high))+'–'+fmt(Math.max(a.fibTargets.low,a.fibTargets.high)):'—')
+    +' · 200%: '+fmt(a.fibTargets&&a.fibTargets.ext200);
+  if(a.mssZones&&a.mssZones.length)html+='<br>MSS levels: '+a.mssZones.map(z=>esc(z.label)+' '+fmt(z.bottom)+'–'+fmt(z.top)).join(' · ');
+  if(a.inducements&&a.inducements.length)html+='<br>Inducement: '+a.inducements.map(z=>esc(z.label)+' '+fmt(z.bottom)+'–'+fmt(z.top)).join(' · ');
+  html+='<br><br><b>Lecture 16 Conditions ('+curTF+'):</b>';
+  a.conditions.forEach(c=>{
+    html+='<br>'+(c.pass?'✅':'❌')+' <b>'+esc(c.label)+'</b> — '+esc(c.detail);
+  });
+  if(a.guidance&&a.guidance.length){
+    html+='<br><br><b>Lecture 26-33 Guidance:</b>';
+    a.guidance.forEach(g=>{html+='<br>• '+esc(g);});
+  }
+  if(a.mss&&a.mss.recent)html+='<br><br><b>MSS (Lecture 28):</b> '+esc(a.mss.riskNote);
+  if(a.formingCandle)html+='<br><b>Note:</b> Current candle abhi forming hai — analysis band (closed) candles par hai, forming candle chart par live move karegi lekin setup us ke close par hi confirm hoga.';
+  html+='<br><span class="sub">App assumptions (sir ne numeric nahi diya): doji = body range ke 10% ya kam; SL nearest PD array se 0.02% paar (breathing room). Ye registry rule nahi, app ki wazeh assumption hai.</span>';
+  el.innerHTML=html;
+}
+function clampView(total){viewCount=Math.max(20,Math.min(200,viewCount));
+viewOffset=Math.max(0,Math.min(Math.max(0,total-viewCount),viewOffset));}
+function goLive(){viewOffset=0;draw();}
+let __drawQueued=false;function draw(){if(__drawQueued)return;__drawQueued=true;(window.requestAnimationFrame||function(f){setTimeout(f,16);})(()=>{__drawQueued=false;drawNow();});}
+function drawNow(){let a=analysis;if(!a||!a.cs||!a.cs.length)return;let cv=document.getElementById('cv'),x=cv.getContext('2d');
+clampView(a.cs.length);
+let end=a.cs.length-viewOffset;let cs=a.cs.slice(Math.max(0,end-viewCount),end);
+let lb=document.getElementById('liveBtn');if(lb)lb.style.display=viewOffset>0?'block':'none';
+let W=cv.width,H=cv.height;let axisW=78,botH=26;let plotW=W-axisW,plotH=H-botH;
+x.clearRect(0,0,W,H);
+let hi=Math.max(...cs.map(c=>c.h)),lo=Math.min(...cs.map(c=>c.l));
+if(spot&&spot>lo-(hi-lo)*0.2&&spot<hi+(hi-lo)*0.2){hi=Math.max(hi,spot);lo=Math.min(lo,spot);}
+let pad=(hi-lo)*0.08||1;hi+=pad;lo-=pad;
+let Y=p=>plotH-(p-lo)/(hi-lo)*plotH;
+// Right side khaali margin — last candle corner par nahi, thoda center ki taraf
+let candleW=plotW*0.82;let bw=candleW/cs.length;let off=end-cs.length;
+x.font='12px Arial';x.textAlign='left';
+for(let g=0;g<=4;g++){let p=lo+(hi-lo)*g/4;let y=Y(p);
+x.strokeStyle='rgba(55,65,81,0.5)';x.beginPath();x.moveTo(0,y);x.lineTo(plotW,y);x.stroke();
+x.fillStyle='#9ca3af';x.fillText(p.toFixed(2),plotW+6,y+4);}
+x.fillStyle='#9ca3af';x.textAlign='center';
+let tStep=Math.max(1,Math.round(cs.length/5));cs.forEach((c,i)=>{if(i%tStep===0||i===cs.length-1){let d=new Date(c.t*1000);
+let lbl=d.toLocaleString('en-GB',{timeZone:'Asia/Karachi',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:false});
+x.fillText(lbl,Math.min(Math.max(i*bw+bw/2,44),plotW-44),H-8);}});
+x.textAlign='left';
+let labels=[];
+function addLabel(text,y,color,alignX){labels.push({text,y:Math.max(14,Math.min(plotH-6,y)),color,alignX});}
+function zoneBand(z,color,label,rightOnly){
+  if(!z)return;let y1=Y(Math.min(z.top,hi)),y2=Y(Math.max(z.bottom,lo));
+  if(y2<0||y1>plotH)return;
+  let zi=(z.fromIdx||0)-off;if(zi>=cs.length&&!rightOnly)return;
+  // Chhoti extent — poori width par rang nahi bharta, candles saaf dikhti hain
+  let zw=Math.min(plotW*0.30,Math.max(bw*10,110));
+  let x1=rightOnly?candleW-zw:Math.min(Math.max(0,zi*bw),candleW-zw);
+  x.fillStyle=color;x.fillRect(x1,y1,zw,Math.max(3,y2-y1));
+  x.strokeStyle=color;x.setLineDash([5,4]);x.strokeRect(x1,y1,zw,Math.max(3,y2-y1));x.setLineDash([]);
+  let lbl=label+' '+Math.min(z.bottom,z.top).toFixed(1)+'-'+Math.max(z.bottom,z.top).toFixed(1);
+  addLabel(lbl,y1-5,'#fff',x1+zw/2-x.measureText(lbl).width/2);
+}
+// Qareebi unmitigated PD arrays (supply/demand/OB/FVG) — zyada bheed nahi
+if(showMark.pd){
+let pdNear=(a.pdArrays||[]).filter(z=>!z.mitigated&&(z.kind==='SUPPLY'||z.kind==='DEMAND'||z.kind==='OB'||z.kind==='FVG'))
+  .sort((p,q)=>Math.abs((p.top+p.bottom)/2-a.lastPrice)-Math.abs((q.top+q.bottom)/2-a.lastPrice)).slice(0,3);
+pdNear.forEach(z=>{
+  let col=z.kind==='FVG'?'rgba(96,165,250,0.16)':(z.dir===1?'rgba(134,239,172,0.18)':'rgba(239,68,68,0.20)');
+  zoneBand(z,col,z.label.toUpperCase());
+});}
+if(showMark.idm){
+(a.mssZones||[]).slice(-2).forEach(z=>zoneBand(z,'rgba(167,139,250,0.18)',z.label.toUpperCase()));
+(a.inducements||[]).slice(-2).forEach(z=>zoneBand(z,'rgba(155,123,255,0.16)','IDM'));
+(a.setups||[]).filter(s=>/Advance/.test(s.model)&&s.zone).forEach(s=>zoneBand(s.zone,'rgba(45,212,191,0.18)','ADVANCE SnD'));}
+if(showMark.htf&&levelInfo)levelInfo.chartZones.forEach(z=>{
+  if(z.kind==='HTF_SUPPLY'||z.kind==='HTF_DEMAND')zoneBand(z,z.dir===1?'rgba(134,239,172,0.14)':'rgba(239,68,68,0.14)',z.label.toUpperCase(),true);
+});
+let intActive=!!(a.structureInfo&&a.structureInfo.internal&&a.structureInfo.internal.active);
+zoneBand(a.zone2,'rgba(96,165,250,0.20)',intActive?'area of 2(i)':'AREA OF 2');
+zoneBand(a.mb,'rgba(245,158,11,0.38)',intActive?'mb (i)':'MB');
+function dotted(p,color,label,xFrom){
+  if(p==null||!isFinite(p)||p<lo||p>hi)return;let y=Y(p);let x0=xFrom==null?plotW*0.45:xFrom;
+  x.strokeStyle=color;x.setLineDash([6,5]);x.beginPath();x.moveTo(x0,y);x.lineTo(plotW,y);x.stroke();x.setLineDash([]);
+  addLabel(label+' '+p.toFixed(2),y-5,color,x0+6);
+}
+dotted(a.p1&&a.p1.price,'#60a5fa',intActive?'1(i)':'1');
+dotted(a.p2&&a.p2.price,'#f59e0b',intActive?'2(i)':'2');
+dotted(a.p3&&a.p3.price,'#4ade80',intActive?'3(i) / TP1':'3 / TP1');
+if(showMark.fib&&a.fibRetr){dotted(a.fibRetr.p23,'rgba(156,163,175,0.8)','Fib 23%',plotW*0.62);
+dotted(a.fibRetr.p38,'rgba(156,163,175,0.8)','Fib 38%',plotW*0.62);
+dotted(a.fibRetr.p50,'rgba(156,163,175,0.8)','Fib 50%',plotW*0.62);
+dotted(a.fibRetr.p618,'rgba(156,163,175,0.8)','Fib 61.8%',plotW*0.62);}
+if(showMark.fib&&a.fibTargets){dotted(a.fibTargets.low,'#c084fc','Fib 141%',plotW*0.55);
+dotted(a.fibTargets.high,'#c084fc','Fib 161%',plotW*0.55);
+dotted(a.fibTargets.ext200,'#c084fc','Fib 200%',plotW*0.55);}
+// ACTIVE setup ki Entry/SL/TP lines
+(a.setups||[]).filter(s=>s.status==='ACTIVE').forEach(s=>{
+  dotted(s.entry,'#e5e7eb','ENTRY',plotW*0.3);
+  dotted(s.sl,'#ef4444','SL',plotW*0.3);
+  dotted(s.tp1,'#22c55e','TP',plotW*0.3);
+});
+// External MSS (capital) aur latest bos (i) hamesha wazeh — pichla external
+// MSS kahan hua tha aur ab internal directional chal raha hai (Lecture 5/24).
+// Line swing candle (fromIdx) se confirmation tak, label center ke qareeb.
+let latest={};
+(a.events||[]).forEach(ev=>{latest[ev.kind==='BoS'?'BoS':'MSS']=ev;});
+let drawEvents=[];
+if(latest.MSS)drawEvents.push(latest.MSS);
+if(latest.BoS)drawEvents.push(latest.BoS);
+(showMark.events?drawEvents:drawEvents.filter(ev=>ev.kind==='MSS')).forEach(ev=>{
+  let ei=ev.idx-off,fi=(ev.fromIdx!=null?ev.fromIdx:ev.idx)-off;
+  if(ei<0||fi>=cs.length)return;let y=Y(ev.price);if(y<0||y>plotH)return;
+  let x1=Math.max(0,fi*bw+bw/2),x2=Math.min(candleW,ei*bw+bw/2);
+  if(x2<x1)x2=x1+bw*2;
+  x.strokeStyle=ev.dir===1?'#4ade80':'#f87171';x.lineWidth=2;x.setLineDash([4,3]);
+  x.beginPath();x.moveTo(x1,y);x.lineTo(x2,y);x.stroke();x.setLineDash([]);x.lineWidth=1;
+  addLabel(ev.label,y-6,ev.dir===1?'#4ade80':'#f87171',Math.max(x1,x2-bw*2));
+});
+let htfSetup=(a.setups||[]).find(s=>s.htfCap!=null&&(s.status==='ACTIVE'||s.status==='FORMING'));
+if(htfSetup)dotted(htfSetup.htfCap,'rgba(248,113,113,0.85)',(htfSetup.htfTf||'HTF')+' LEVEL — TP yahan tak',plotW*0.55);
+if(spot)dotted(spot,'#e5e7eb','LIVE',0);
+cs.forEach((c,i)=>{let cx=i*bw+bw/2;let up=c.c>=c.o;x.strokeStyle=up?'#22c55e':'#ef4444';x.fillStyle=x.strokeStyle;
+x.beginPath();x.moveTo(cx,Y(c.h));x.lineTo(cx,Y(c.l));x.stroke();
+let y1=Y(Math.max(c.o,c.c)),y2=Y(Math.min(c.o,c.c));
+x.fillRect(cx-Math.max(2,bw*0.32),y1,Math.max(4,bw*0.64),Math.max(2,y2-y1));});
+
+// Five Waves opposite side marking (Lecture 5 ABCDE = 1-2-3-4-5): correction
+// ki har wave point label + line, banti hui wave dashed. Pehle waveLegs engine
+// me thay lekin chart par draw hi nahi hotay thay (M30 screenshot masla).
+if(showMark.waves&&a.fiveWaves&&(a.fiveWaves.points&&a.fiveWaves.points.length||a.fiveWaves.complete)){
+  const fw=a.fiveWaves,letters=['a','b','c','d','e'];
+  let seq=[];
+  if(fw.start)seq.push({price:fw.start.price,idx:fw.start.idx,label:'3 start'});
+  (fw.points||[]).forEach((pt,k)=>seq.push({price:pt.price,idx:pt.idx,label:(k+1)+'('+letters[k]+')'}));
+  if(fw.e)seq.push({price:fw.e.price,idx:fw.e.idx,label:'5(e) MSS'});
+  else if(fw.current&&(fw.points||[]).length<=4)seq.push({price:fw.current.price,idx:fw.current.idx,label:((fw.points||[]).length+1)+'('+letters[Math.min(4,(fw.points||[]).length)]+') ban rahi',forming:true});
+  const pts=seq.map(pt=>({x:(pt.idx-off)*bw+bw/2,y:Y(pt.price),label:pt.label,forming:pt.forming})).filter(pt=>pt.x>=-bw&&pt.x<=candleW+bw&&pt.y>=-10&&pt.y<=plotH+10);
+  if(pts.length>1){
+    x.lineWidth=2;
+    for(let k=1;k<pts.length;k++){
+      x.strokeStyle=pts[k].forming?'rgba(192,132,252,0.75)':'#c084fc';
+      x.setLineDash(pts[k].forming?[5,4]:[]);
+      x.beginPath();x.moveTo(pts[k-1].x,pts[k-1].y);x.lineTo(pts[k].x,pts[k].y);x.stroke();
+    }
+    x.setLineDash([]);x.lineWidth=1;
+    pts.forEach((pt,k)=>{
+      x.fillStyle=pt.forming?'#e9d5ff':'#c084fc';
+      x.beginPath();x.arc(pt.x,pt.y,4,0,Math.PI*2);x.fill();
+      // Label wave ke upar/neeche alternate taake candle se na takraye
+      const above=k%2===1||pt.label.indexOf('start')>=0;
+      addLabel(pt.label,above?pt.y-10:pt.y+20,'#e9d5ff',pt.x-14);
+    });
+    addLabel(fw.complete?'Five Waves 1-2-3-4-5 COMPLETE — MSS (Lecture 5)':'Five Waves: '+fw.legs+' confirm, '+(fw.legs+1)+'wi ban rahi (Lecture 5)',20,'#e9d5ff',8);
+  }
+}
+labels.sort((p,q)=>p.y-q.y);
+for(let i=1;i<labels.length;i++){if(labels[i].y-labels[i-1].y<16)labels[i].y=labels[i-1].y+16;}
+for(let i=labels.length-2;i>=0;i--){if(labels[i+1].y-labels[i].y<16)labels[i].y=labels[i+1].y-16;}
+x.font='bold 12px Arial';
+labels.forEach(L=>{let y=Math.max(14,Math.min(plotH-4,L.y));
+x.fillStyle='rgba(11,18,32,0.75)';let w=x.measureText(L.text).width+8;
+let lx=Math.max(2,Math.min(L.alignX,plotW-w-2));
+x.fillRect(lx-3,y-12,w,16);x.fillStyle=L.color;x.textAlign='left';x.fillText(L.text,lx,y);});}
+// ===== Setup lifecycle + history (ek setup ek dafa, duplicate nahi) =====
+function loadLifecycle(){try{return JSON.parse(localStorage.getItem('sbtLifecycleV1')||'[]');}catch(e){return[];}}
+function saveLifecycle(list){try{localStorage.setItem('sbtLifecycleV1',JSON.stringify(list.slice(0,200)));}catch(e){}}
+function setupKey(s,tf){
+  tf=tf||s._tf||curTF;
+  const testT=s._testT!=null?s._testT:((s.testIdx!=null&&analysis&&analysis.cs[s.testIdx])?analysis.cs[s.testIdx].t:'');
+  const zone=s.zone?Math.round(s.zone.bottom*10)+'-'+Math.round(s.zone.top*10):'nozone';
+  return [curFeed,curSymbol[0],tf,s.model,s.dir,zone,testT].join('|');
+}
+function notifyTradeClosed(rec){
+  const title='SBT Umair — Trade khatam ho gayi ('+rec.tf+')';
+  const msg=rec.symbol+' '+rec.tf+' '+rec.model+' '+(rec.dir===1?'BUY':'SELL')+' | Result: '+rec.outcome+' | Entry '+fmt(rec.entry)+' SL '+fmt(rec.sl)+' TP '+fmt(rec.tp1)+' | History me record ho gaya hai, ab agli trade/setup ka wait karo.';
+  if(window.AndroidBridge&&AndroidBridge.notifyTrade)try{AndroidBridge.notifyTrade(title,msg,rec.identity||rec.key||'');}catch(e){}
+  else if(window.AndroidBridge&&AndroidBridge.notify)try{AndroidBridge.notify(title,msg);}catch(e){}
+  else webNotify(title,msg); // website: browser notification, sirf tab khula ho to
+  let log=[];try{log=JSON.parse(localStorage.getItem('sbtAlertLogV1')||'[]');}catch(e){}
+  log.unshift({d:Date.now(),title,msg});
+  try{localStorage.setItem('sbtAlertLogV1',JSON.stringify(log.slice(0,50)));}catch(e){}
+}
+function lastClosedCandle(){
+  if(!candles.length)return null;
+  const last=candles[candles.length-1];
+  const period=(typeof TFSEC!=='undefined'&&TFSEC[curTF])||3600;
+  if(Date.now()/1000>=last.t+period)return last;
+  return candles.length>1?candles[candles.length-2]:null;
+}
+function updateLifecycle(setupsList,tf,csForTf){
+  tf=tf||curTF;csForTf=csForTf||candles;
+  let list=loadLifecycle();let changed=false;
+  const nowC=csForTf[csForTf.length-1];
+  setupsList.filter(s=>s.status==='CLOSED').forEach(s=>{
+    const key=setupKey(s,tf);
+    let rec=list.find(r=>r.key===key);
+    const exitMs=s.exitTime!=null?(s.exitTime<1e12?s.exitTime*1000:s.exitTime):Date.now();
+    if(!rec){
+      const entryMs=s._entryT!=null?(s._entryT<1e12?s._entryT*1000:s._entryT):exitMs;
+      rec={key,identity:setupIdentity(s,tf),feed:curFeed,symbol:curSymbol[0],tf:tf,model:s.model,dir:s.dir,entry:s.entry,sl:s.sl,tp1:s.tp1,
+        fibLow:s.fibLow,zone:s.zone?{bottom:s.zone.bottom,top:s.zone.top,label:s.zone.label}:null,
+        status:'CLOSED',outcome:s.outcome||'Trade khatam',firstSeenAt:entryMs,closedAt:exitMs,entryCandleT:s._entryT||null,lastSeenAt:Date.now()};
+      list.unshift(rec);changed=true;
+      // Sirf haal hi me khatam hui trade ki notification — purani discovered
+      // closed trade par spam nahi, wo sirf History/Khatam section me dikhegi.
+      if(Date.now()-exitMs<3*(TFPERIOD[tf]||3600)*1000)notifyTradeClosed(rec);
+    }else if(rec.status==='ACTIVE'){
+      rec.status='CLOSED';rec.outcome=s.outcome||rec.outcome;rec.closedAt=exitMs;changed=true;notifyTradeClosed(rec);
+    }
+  });
+  setupsList.filter(s=>s.status==='ACTIVE'&&s.entry!=null).forEach(s=>{
+    const key=setupKey(s,tf);
+    let rec=list.find(r=>r.key===key);
+    if(!rec){
+      // Asal entry date: purani chalti trade (maslan Daily entry 3816) aaj
+      // discover ho to bhi apni asal entry date ke saath record hogi,
+      // aaj ki date ke saath nahi (14 Dec history confusion fix).
+      const entryMs=s._entryT!=null?(s._entryT<1e12?s._entryT*1000:s._entryT):Date.now();
+      rec={key,identity:setupIdentity(s,tf),feed:curFeed,symbol:curSymbol[0],tf:tf,model:s.model,dir:s.dir,entry:s.entry,sl:s.sl,tp1:s.tp1,
+        fibLow:s.fibLow,zone:s.zone?{bottom:s.zone.bottom,top:s.zone.top,label:s.zone.label}:null,
+        status:'ACTIVE',outcome:'Open',firstSeenAt:entryMs,entryCandleT:s._entryT||(nowC?nowC.t:null),lastSeenAt:Date.now()};
+      list.unshift(rec);changed=true;
+    }else if(rec.status==='ACTIVE'){
+      rec.lastSeenAt=Date.now();changed=true;
+    }
+  });
+  // ACTIVE setup SL/TP/zone paar CLOSE par expire/complete (wick par nahi)
+  list.forEach(rec=>{
+    if(rec.status!=='ACTIVE'||rec.feed!==curFeed||rec.tf!==tf||(rec.symbol&&rec.symbol!==curSymbol[0]))return;
+    for(const c of csForTf){
+      if(rec.entryCandleT!=null&&c.t<=rec.entryCandleT)continue;
+      // Sirf band (closed) candles ka close count hoga
+      const period=TFPERIOD[tf]||3600;
+      if(Date.now()/1000<c.t+period)continue;
+      // Breakeven: trade TP1 ki taraf aadha safar kar le (scanHistory wali
+      // convention) aur phir entry par wapas band close aa jaye to BE par khatam.
+      if(rec.tp1!=null&&rec.entry!=null){
+        const half=rec.entry+(rec.tp1-rec.entry)*0.5;
+        if(rec.dir===1?c.c>=half:c.c<=half)rec.reachedHalf=true;
+      }
+      let outcome=null;
+      // TP/SL wick touch par hit (order wick par fill hota hai) — engine
+      // tradeOutcome se match, taake TP hit trade ACTIVE/FORMING me na rahe.
+      if(rec.sl!=null&&(rec.dir===1?c.l<=rec.sl:c.h>=rec.sl))outcome='SL hit — trade khatam';
+      else if(rec.tp1!=null&&(rec.dir===1?c.h>=rec.tp1:c.l<=rec.tp1))outcome='TP1 (3) hit — trade khatam';
+      else if(rec.reachedHalf&&rec.entry!=null&&(rec.dir===1?c.c<=rec.entry:c.c>=rec.entry))outcome='Breakeven — trade khatam';
+      else if(rec.zone&&(rec.dir===1?c.c<rec.zone.bottom:c.c>rec.zone.top))outcome='Zone paar close — trade khatam/expire';
+      if(outcome){rec.status='CLOSED';rec.outcome=outcome;rec.closedAt=Date.now();changed=true;notifyTradeClosed(rec);break;}
+    }
+  });
+  if(changed)saveLifecycle(list);
+  return list;
+}
+let scanCache={key:'',rows:[]};
+function renderHistory(computeScan){
+  const el=document.getElementById('history');if(!el)return;
+  const life=loadLifecycle();
+  let scanRows=[];
+  const lastT=candles.length?candles[candles.length-1].t:0;
+  const scanKey=[curFeed,curSymbol[0],curTF,lastT,candles.length].join('|');
+  if(scanCache.key===scanKey)scanRows=scanCache.rows;
+  else if(computeScan&&window.SBTEngine&&candles.length>=80){
+    el.innerHTML='History scan ho raha hai...';
+    setTimeout(()=>{
+      try{scanCache={key:scanKey,rows:SBTEngine.scanHistory(candles.slice(-600),180)};}
+      catch(e){scanCache={key:scanKey,rows:[]};}
+      renderHistory(false);
+    },30);
+    return;
+  }
+  // Merge: lifecycle pehle, scan wali wohi setup dobara nahi (model+dir+entry qareeb)
+  let rows=life.map(r=>({model:r.model,dir:r.dir,tf:r.tf,entry:r.entry,sl:r.sl,tp1:r.tp1,
+    outcome:r.status==='ACTIVE'?'Open (ACTIVE)':r.outcome,when:r.firstSeenAt,closedAt:r.closedAt||null}));
+  scanRows.forEach(h=>{
+    const dup=rows.some(r=>r.model===h.model&&r.dir===h.dir&&(Math.abs(r.entry-h.entry)<1.5||(r.tp1!=null&&h.tp1!=null&&Math.abs(r.tp1-h.tp1)<1.5&&r.sl!=null&&h.sl!=null&&Math.abs(r.sl-h.sl)<1.5)));
+    if(!dup)rows.push({model:h.model,dir:h.dir,tf:curTF,entry:h.entry,sl:h.sl,tp1:h.tp1,
+      outcome:h.outcome,when:h.entryTime<1e12?h.entryTime*1000:h.entryTime,closedAt:null});
+  });
+  // Ek hi trade do TF par record ho gayi ho (maslan Daily entry 3816 M15+D1
+  // dono me) to ek hi dikhao — bara timeframe rakho.
+  const tfRank={M5:0,M15:1,M30:2,H1:3,H4:4,D1:5,W1:6};
+  const dedup={};
+  rows.forEach(r=>{
+    const k=[r.model,r.dir,r.entry!=null?r.entry.toFixed(1):'',r.sl!=null?r.sl.toFixed(1):'',r.tp1!=null?r.tp1.toFixed(1):''].join('|');
+    if(!dedup[k]||(tfRank[r.tf]||0)>(tfRank[dedup[k].tf]||0))dedup[k]=r;
+  });
+  rows=Object.values(dedup).sort((a,b)=>(b.when||0)-(a.when||0));
+  // Daily history: aaj / kal / sab — entry date (PKT) ke hisab se
+  const pktDay=ms=>new Date(ms).toLocaleDateString('en-CA',{timeZone:'Asia/Karachi'});
+  const today=pktDay(Date.now()),yesterday=pktDay(Date.now()-86400000);
+  const fb=document.getElementById('histFilterBtns');
+  if(fb)fb.innerHTML=[['today','Aaj'],['yesterday','Kal'],['all','Sab']].map(f=>
+    '<button class="'+(histFilter===f[0]?'on':'')+'" onclick="histFilter=\''+f[0]+'\';renderHistory(false)">'+f[1]+'</button>').join('');
+  const dayRows=rows.filter(r=>r.when&&pktDay(r.when)===today);
+  const sum=dayRows.reduce((a,r)=>{
+    a.total++;a.byTf[r.tf||'?']=(a.byTf[r.tf||'?']||0)+1;
+    const o=String(r.outcome||'');
+    if(/TP1|Fib 141/.test(o))a.tp++;else if(/SL hit/.test(o))a.sl++;
+    else if(/Breakeven/.test(o))a.be++;else if(/Open/.test(o))a.open++;else a.other++;
+    return a;
+  },{total:0,tp:0,sl:0,be:0,open:0,other:0,byTf:{}});
+  let html='<div class="card" style="margin-bottom:8px"><b>Aaj ('+esc(today)+') ka hisaab:</b> kul <b>'+sum.total+'</b> trades bani'
+    +' · TP hit <b class="green">'+sum.tp+'</b> · SL hit <b class="red">'+sum.sl+'</b> · Breakeven <b>'+sum.be+'</b> · Open <b>'+sum.open+'</b>'
+    +(sum.other?' · Expire/other '+sum.other:'')
+    +'<br><span class="sub">Timeframe ke hisab se: '+(Object.keys(sum.byTf).length?Object.keys(sum.byTf).sort((a,b)=>(tfRank[a]||0)-(tfRank[b]||0)).map(tf=>tf+' '+sum.byTf[tf]).join(' · '):'aaj koi nayi trade nahi bani')+'</span></div>';
+  const shown=histFilter==='today'?dayRows:histFilter==='yesterday'?rows.filter(r=>r.when&&pktDay(r.when)===yesterday):rows;
+  html+=shown.length?shown.slice(0,40).map(r=>
+    '<div class="row"><span>'+esc(new Date(r.when).toLocaleString('en-GB',{timeZone:'Asia/Karachi'}))+' '+esc(r.tf||'')+'<br><b>'+esc(r.model)+'</b> '+(r.dir===1?'<span class="buy">BUY</span>':'<span class="sell">SELL</span>')+'</span>'
+    +'<span style="text-align:right">'+esc(r.outcome)+'<br>Entry '+fmt(r.entry)+' · SL '+fmt(r.sl)+' · TP '+fmt(r.tp1)+'</span></div>'
+  ).join(''):'<div class="small">'+(histFilter==='today'?'Aaj koi nayi trade nahi bani — purani chalti trade apni asal entry date par hai, "Sab" me dikhegi.':histFilter==='yesterday'?'Kal koi trade record nahi hai.':'Abhi koi history nahi — ACTIVE setup bane ga to yahan ek dafa record hoga.')+'</div>';
+  el.innerHTML=html;
+}
+let histFilter='today';
+// ===== Setup stage notifications: near (~10 min) -> zone entry -> ACTIVE =====
+// Ek setup ki pehchan test candle se nahi, model+zone se hai, taake
+// FORMING se ACTIVE honay par wohi setup pehchana jaye aur duplicate na ho.
+function setupIdentity(s,tf){
+  tf=tf||s._tf||curTF;
+  const zone=s.zone?Math.round(Math.min(s.zone.bottom,s.zone.top)*10)+'-'+Math.round(Math.max(s.zone.bottom,s.zone.top)*10):'nozone';
+  return [curFeed,curSymbol[0],tf,s.model,s.dir,zone].join('|');
+}
+function loadStages(){try{return JSON.parse(localStorage.getItem('sbtStageV2')||'{}');}catch(e){return{};}}
+function saveStages(o){
+  const keys=Object.keys(o).sort((a,b)=>(o[b].at||0)-(o[a].at||0)).slice(0,200);
+  const out={};keys.forEach(k=>out[k]=o[k]);
+  try{localStorage.setItem('sbtStageV2',JSON.stringify(out));}catch(e){}
+}
+function notifyStage(s,stage,title,msg){
+  const id=setupIdentity(s);const stages=loadStages();
+  if(stages[id]&&stages[id][stage])return false;
+  stages[id]=Object.assign({},stages[id],{[stage]:Date.now(),at:Date.now()});saveStages(stages);
+  // Unified dedupe: Android side bhi wohi stage key check karta hai jo
+  // background AlertService use karti hai — duplicate notification nahi aayegi.
+  if(window.AndroidBridge&&AndroidBridge.notifyStage)try{AndroidBridge.notifyStage(id,stage,title,msg);}catch(e){}
+  else if(window.AndroidBridge&&AndroidBridge.notify)try{AndroidBridge.notify(title,msg);}catch(e){}
+  else webNotify(title,msg); // website: browser notification, sirf tab khula ho to
+  let log=[];try{log=JSON.parse(localStorage.getItem('sbtAlertLogV1')||'[]');}catch(e){}
+  log.unshift({d:Date.now(),title,msg});
+  try{localStorage.setItem('sbtAlertLogV1',JSON.stringify(log.slice(0,50)));}catch(e){}
+  renderAlertLog();
+  return true;
+}
+function nearDistance(s){
+  // Takreeban 10 minute ki expected movement: pichli 20 band candles ki
+  // average range ko 10 minute ke hisab se scale karo (andaza hai, guarantee nahi).
+  const cs=candles.slice(-21,-1);
+  const avg=cs.length?cs.reduce((a,c)=>a+(c.h-c.l),0)/cs.length:0;
+  const periodMin=((typeof TFSEC!=='undefined'&&TFSEC[curTF])||3600)/60;
+  const est=avg*Math.sqrt(10/Math.max(1,periodMin));
+  const zw=s.zone?Math.abs(s.zone.top-s.zone.bottom):0;
+  return Math.max(est,zw*0.5);
+}
+function setupHead(s,tf){return curSymbol[0]+' '+(tf||s._tf||curTF)+' '+s.model+' '+(s.dir===1?'BUY':'SELL');}
+function checkSetupStage(s){
+  if(!s.zone||spot==null||!isFinite(spot))return;
+  const lo=Math.min(s.zone.bottom,s.zone.top),hi=Math.max(s.zone.bottom,s.zone.top);
+  const pl=s.planned||{};
+  if(spot>=lo&&spot<=hi){
+    notifyStage(s,'zone','SBT Umair — Price test zone me aa gayi ('+curTF+')',
+      setupHead(s)+' | Price '+fmt(spot)+' test zone '+fmt(lo)+'–'+fmt(hi)+' ke andar hai. '
+      +'Ab confirmation ka wait: testing candle band ho aur zone ke paar body close na kare, phir agli candle opening par entry ACTIVE hogi. '
+      +'Planned Entry '+fmt(pl.entry)+' SL '+fmt(pl.sl)+' TP '+fmt(pl.tp1)+(pl.tpEstimate?' (ESTIMATE)':'')+' — abhi trade nahi leni.');
+    return;
+  }
+  const dist=spot>hi?spot-hi:lo-spot;
+  if(dist<=nearDistance(s)){
+    notifyStage(s,'near','SBT Umair — Setup zone ke qareeb hai ('+curTF+')',
+      setupHead(s)+' FORMING | Price '+fmt(spot)+' test zone '+fmt(lo)+'–'+fmt(hi)+' se sirf '+fmt(dist)
+      +' door hai — maujooda movement ke hisab se takreeban 10 minute me zone aa sakta hai (andaza). '
+      +'Planned Entry '+fmt(pl.entry)+' SL '+fmt(pl.sl)+' TP '+fmt(pl.tp1)+(pl.tpEstimate?' (ESTIMATE)':'')+' — tayyari rakho, abhi trade nahi leni.');
+  }
+}
+function checkSetupStages(){
+  if(!analysis||!analysis.setups)return;
+  analysis.setups.filter(s=>s.status==='FORMING').forEach(checkSetupStage);
+}
+function maybeAlert(s,tf){
+  tf=tf||s._tf||curTF;
+  if(s.status==='ACTIVE'){
+    // Entry bohat purani ho (app dair se khuli, trade pehle se chal rahi hai)
+    // to late notification spam nahi — card ACTIVE section me dikhega.
+    const testMs=s._testT!=null?(s._testT<1e12?s._testT*1000:s._testT):null;
+    if(testMs!=null&&Date.now()-testMs>3*(TFPERIOD[tf]||3600)*1000)return;
+    if(s.entry==null||s.sl==null||s.tp1==null)return; // TP/SL dash wali ACTIVE notification kabhi nahi
+    notifyStage(s,'active','SBT Umair — 🟢 ACTIVE setup ('+tf+')',
+      setupHead(s,tf)+' ACTIVE confirm ho gaya — testing candle zone test kar chuki, paar body close nahi hui. '
+      +'Entry '+fmt(s.entry)+' SL '+fmt(s.sl)+' TP '+fmt(s.tp1)+(s.tpEstimate?' (ESTIMATE — "3" abhi confirm nahi)':'')
+      +(s.fibLow!=null?' Fib141 '+fmt(s.fibLow):'')
+      +(s.riskNote?' | '+s.riskNote:'')
+      +(s.caution?' | ⚠ Caution bhi hai, card par parh lo.':''));
+  }else if(s.status==='FORMING'){
+    checkSetupStage(s);
+  }
+}
+function renderAlertLog(){
+  const el=document.getElementById('alertLog');if(!el)return;
+  let log=[];try{log=JSON.parse(localStorage.getItem('sbtAlertLogV1')||'[]');}catch(e){}
+  el.innerHTML=log.length?log.slice(0,20).map(x=>'<div class="row"><span>'+esc(new Date(x.d).toLocaleString('en-GB',{timeZone:'Asia/Karachi'}))+'</span><span>'+esc(x.title)+'</span></div><div class="small">'+esc(x.msg)+'</div>').join('')
+    :'Abhi koi setup alert nahi bana. ACTIVE/FORMING setup bane ga to yahan record aur notification aayegi.';
+}
+function tfNote(tf){
+  if(tf==='H1')return 'Ye H1 setup hai — H1 mainly hai. M15 par sirf entry/SL refinement dekhenge, confirmation H1 se (Lecture 24). Marking H1 ke MB/PD arrays/Order Block par hai.';
+  if(tf==='H4')return 'Ye H4 setup hai — marking H4 ke MB/PD arrays/Order Block par hai. H1 par directional structure aur entry refinement dekhenge; H1 mainly entry timeframe hai (Lecture 13/24).';
+  if(tf==='M15'||tf==='M30'||tf==='M5')return 'Ye '+tf+' setup hai — sirf entry/SL refinement ke liye. Asal confirmation H1 (mainly) se hai; H1 ke against ho to ignore karo (Lecture 24). Marking '+tf+' ke MB/PD arrays/Order Block par hai.';
+  return 'Ye '+tf+' setup hai — marking '+tf+' ke MB/PD arrays/Order Block par hai. Daily/Weekly level par direct trade nahi, H1 par MSS/directional structure ka wait hai (Lecture 11/13).';
+}
+function zoneRange(z){return fmt(Math.min(z.bottom,z.top))+' – '+fmt(Math.max(z.bottom,z.top));}
+function zoneDistText(bottom,top){
+  if(!spot)return 'live price load ho rahi hai';
+  const lo=Math.min(bottom,top),hi=Math.max(bottom,top);
+  if(spot>=lo&&spot<=hi)return 'price test zone ke ANDAR hai';
+  if(spot>hi)return 'test zone se '+fmt(spot-hi)+' upar hai';
+  return 'test zone se '+fmt(lo-spot)+' neeche hai';
+}
+function updateLivePriceEls(){
+  document.querySelectorAll('.liveNow').forEach(el=>{el.textContent=spot?fmtPrice(spot):'—';});
+  document.querySelectorAll('.zoneDist').forEach(el=>{el.textContent=zoneDistText(+el.dataset.bottom,+el.dataset.top);});
+}
+function shortBase(s,tf){
+  const r=String(s.reason||'').split('. ')[0];
+  const short=r.length>95?r.slice(0,92)+'…':r;
+  return s.model+' · Lecture '+s.lecture+' — '+short+(short.endsWith('.')?'':'.');
+}
+function shortText(t,max){
+  t=String(t||'');max=max||150;
+  if(t.length<=max)return t;
+  const cut=t.slice(0,max);
+  const dot=cut.lastIndexOf('. ');
+  return (dot>60?cut.slice(0,dot+1):cut.trim()+'…')+' (tafseel neeche dropdown me)';
+}
+function setupCard(s){
+  const tf=s._tf||curTF;
+  const buy=s.dir===1;
+  const badgeCls=s.status==='ACTIVE'?'active':s.status==='FORMING'?'forming':'blocked';
+  const banner=s.status==='ACTIVE'?'🟢 ACTIVE — trade chal rahi hai':s.status==='FORMING'?'🟡 FORMING — abhi trade NAHI leni, setup ban raha hai':s.status==='CLOSED'?'✅ TRADE KHATAM — '+esc(s.outcome||'setup expire'):'🔴 BLOCKED — trade nahi leni';
+  let html='<div class="card" data-setup-id="'+esc(setupIdentity(s,tf))+'"><div class="statusBanner '+badgeCls+'">'+banner+'</div>'
+    +'<div class="row"><span>'+esc(curSymbol[0])+' live price</span><b class="liveNow" style="color:#fbbf24;font-size:17px">'+(spot?fmtPrice(spot):'—')+'</b></div>'
+    +'<span class="badge '+badgeCls+'">'+s.status+'</span> '
+    +'<b class="'+(buy?'buy':'sell')+'">'+(buy?'BUY':'SELL')+'</b> '
+    +'<span class="badge" style="background:#713f12;color:#fde68a">'+tf+' setup</span>'
+    +'<div style="margin-top:6px"><b>'+esc(s.model)+'</b> <span class="sub">Lecture '+esc(s.lecture)+'</span></div>'
+    +'<div class="small" style="margin-top:4px">'+esc(shortBase(s,tf))+'</div>';
+  if(s.status==='FORMING'){
+    html+='<div class="small" style="margin-top:6px"><b>Baqi condition:</b> '+esc(shortText(s.completion,150))+'</div>';
+  }else if(s.status==='BLOCKED'){
+    html+='<div class="small" style="margin-top:6px"><b class="red">Ruka hua kyun hai:</b> '+esc(shortText(s.completion,150))+'<br><b>Trade nahi leni</b> — Entry/SL/TP nahi diya gaya.</div>';
+  }else if(s.status==='CLOSED'){
+    html+='<div class="small" style="margin-top:6px"><b>Result:</b> '+esc(shortText(s.completion,150))+'</div>';
+  }
+  if(s.zone&&s.status!=='ACTIVE'){
+    html+='<div class="small" style="margin-top:6px">Test zone ('+esc(s.zone.label)+'): <b>'+zoneRange(s.zone)+'</b> · live price <b class="liveNow">'+(spot?fmtPrice(spot):'—')+'</b> <span class="zoneDist" data-bottom="'+Math.min(s.zone.bottom,s.zone.top)+'" data-top="'+Math.max(s.zone.bottom,s.zone.top)+'">'+zoneDistText(s.zone.bottom,s.zone.top)+'</span></div>';
+  }
+  if(s.caution){
+    html+='<div class="small" style="margin-top:6px;border:2px solid #dc2626;border-radius:8px;padding:8px;background:rgba(220,38,38,.12)"><b class="red">⚠ '+esc(shortText(s.caution,170))+'</b></div>';
+  }
+  // Lambi tafseel card par nahi — neeche dropdown me jayegi (short card).
+  const detailParts=[];
+  detailParts.push('<b>Timeframe note:</b> '+esc(tfNote(tf)));
+  detailParts.push('<b>Setup ki wajah:</b> '+esc(s.reason));
+  if(s.structureNote)detailParts.push('<b>External / Internal (Lecture 5/24):</b> '+esc(s.structureNote));
+  if(s.completion)detailParts.push('<b>Status / baqi condition:</b> '+esc(s.completion));
+  if(s.caution)detailParts.push('<b>Caution (poori):</b> '+esc(s.caution));
+  if(s.htfNote)detailParts.push('<b>Higher Timeframe Plan:</b> '+esc(s.htfNote));
+  if(s.riskNote)detailParts.push('<b>Risk note:</b> '+esc(s.riskNote));
+  if(s.breakevenNote&&(s.status==='ACTIVE'||s.status==='FORMING'))detailParts.push('<b>Breakeven plan:</b> '+esc(s.breakevenNote));
+  if(window.SBTEngine&&SBTEngine.styleGuidance&&(s.status==='ACTIVE'||s.status==='FORMING')){
+    const sg=SBTEngine.styleGuidance(tradingStyle);
+    detailParts.push('<b>Trading Style — '+esc(sg.label)+(sg.recommended?' ★ Recommended':'')+' (Lecture 27):</b> Timeframes: '+esc(sg.timeframes)+' · Target: '+esc(sg.target)+' · Partials: '+esc(sg.partials)+' · Breakeven: '+esc(sg.breakeven)+' · '+esc(sg.risk));
+  }
+  if(s.status==='ACTIVE'||(s.status==='CLOSED'&&s.entry!=null)){
+    const fibRange=(s.fibLow!=null&&s.fibHigh!=null)?fmt(Math.min(s.fibLow,s.fibHigh))+' – '+fmt(Math.max(s.fibLow,s.fibHigh)):'—';
+    html+='<div class="row"><span>Entry (agli candle opening)</span><b>'+fmt(s.entry)+'</b></div>'
+      +'<div class="row"><span>Stop Loss ('+(buy?'entry se neeche':'entry se upar')+')</span><b class="red">'+fmt(s.sl)+'</b></div>'
+      +'<div class="row"><span>'+(s.htfNote?'TP — '+(s.htfTf||'HTF')+' level tak':(s.tpEstimate?'TP1 — area of "3" (ESTIMATE)':'TP1 — area of "3"'))+' ('+(buy?'entry se upar':'entry se neeche')+')</span><b class="green">'+fmt(s.tp1)+'</b></div>'
+      +'<div class="row"><span>Fib 141–161% safe</span><b>'+fibRange+'</b></div>'
+      +'<div class="row"><span>Fib 200% extended</span><b>'+fmt(s.fib200)+'</b></div>'
+      +'<div class="row"><span>Risk:Reward</span><b>'+(s.rr1!=null?'1:'+s.rr1.toFixed(2):'—')+'</b></div>'
+      +'';detailParts.push('<b>SL note:</b> '+esc(s.slNote));detailParts.push('<b>RR:</b> '+esc(s.rrVerdict));
+  }
+  if(s.status==='FORMING'&&s.planned){
+    const pl=s.planned;
+    const pFib=(pl.fibLow!=null&&pl.fibHigh!=null)?fmt(Math.min(pl.fibLow,pl.fibHigh))+' – '+fmt(Math.max(pl.fibLow,pl.fibHigh)):'—';
+    html+='<div class="plannedBox"><b style="color:#fde68a">Planned levels — confirm nahi, condition poori honay par entry</b>'
+      +'<div class="row"><span>Planned Entry</span><b>'+fmt(pl.entry)+'</b></div>'
+      +'<div class="row"><span>Planned Stop Loss ('+(buy?'entry se neeche':'entry se upar')+')</span><b class="red">'+(pl.sl!=null?fmt(pl.sl):'entry par nearest PD array se bane ga (Lecture 25)')+'</b></div>'
+      +'<div class="row"><span>Planned TP1'+(pl.tpEstimate?' (ESTIMATE)':'')+'</span><b class="green">'+(pl.tp1!=null?fmt(pl.tp1):'—')+'</b></div>'
+      +'<div class="row"><span>Planned Fib 141–161% safe'+(pl.tpEstimate?' (estimate)':'')+'</span><b>'+pFib+'</b></div>'
+      +'<div class="row"><span>Planned Fib 200% extended</span><b>'+fmt(pl.fib200)+'</b></div>'
+      +'<div class="row"><span>Planned Risk:Reward</span><b>'+(pl.rr1!=null?'1:'+pl.rr1.toFixed(2)+(pl.rr1>=2?' (1:2 PASS)':' (1:2 se kam — ACTIVE honay par bhi reject ho sakta hai)'):'—')+'</b></div>'
+      +'</div>';detailParts.push('<b>Planned SL note:</b> '+esc(pl.slNote||''));
+  }
+  html+='<details><summary>Tafseel / Conditions check</summary><div class="small">'
+    +detailParts.join('<br><br>')
+    +((s.checks&&s.checks.length)?'<br><br><b>Conditions check:</b><br>'+s.checks.map(c=>(c.pass==null?'❔':c.pass?'✅':'❌')+' <b>'+esc(c.label)+'</b> — '+esc(c.detail)).join('<br>'):'')
+    +'</div></details>';
+  return html+'</div>';
+}
+// ===== Trades: ACTIVE har timeframe se, FORMING sirf selected TF =====
+let allActiveTrades=[],allClosedTrades=[],allFormingTrades=[],allActiveScanAt=0,allActiveScanning=false,allActiveScanKey='',allTfSummary={},allTfAnalysis={},chatFundText='';
+const TRADE_TFS=['M5','M15','M30','H1','H2','H4','D1','W1'];
+async function scanAllActive(){
+  const key=curFeed+'|'+curSymbol[0];
+  if(allActiveScanning)return;
+  if(allActiveScanKey===key&&Date.now()-allActiveScanAt<120000)return;
+  allActiveScanning=true;
+  const found=[];const foundClosed=[];const foundForming=[];const summary={};
+  try{
+    for(const tf of TRADE_TFS){
+      await new Promise(r=>setTimeout(r,0)); // chunked: har TF ke darmiyan UI ko saans
+      if(tf===curTF)continue;
+      if(key!==curFeed+'|'+curSymbol[0])return;
+      try{
+        const res=await fetchCandlesFor(tf,curFeed,false,900);
+        let cs=res.cs.slice(-400);
+        const lastC=cs[cs.length-1];
+        const forming=lastC&&Date.now()/1000<lastC.t+(TFPERIOD[tf]||3600)&&Date.now()/1000>=lastC.t;
+        const acs=forming&&cs.length>31?cs.slice(0,-1):cs;
+        if(acs.length<30)continue;
+        const rank={'H4':4,'Daily':5,'Weekly':6};
+        const curRank={'M5':0,'M15':1,'M30':2,'H1':3,'H2':3.5,'H4':4,'D1':5,'W1':6}[tf];
+        const zones=htfZones.filter(h=>rank[h.tf]>curRank);
+        const a=SBTEngine.analyze(acs,zones,{tf:tf});
+        (a.setups||[]).forEach(x=>{x._tf=tf;x._testT=(x.testIdx!=null&&acs[x.testIdx])?acs[x.testIdx].t:null;x._entryT=(x.entryIdx!=null&&acs[x.entryIdx])?acs[x.entryIdx].t:x._testT;});
+        updateLifecycle(a.setups||[],tf,cs);
+        updateWatchFor(tf,a.setups||[],acs);
+        allTfAnalysis[tf]=a;summary[tf]=(a.setups||[]).length?(a.setups||[]).map(x=>x.status+' '+x.model+' '+(x.dir===1?'BUY':'SELL')).join(' · '):(a.noSetupReason||'koi setup nahi');
+        (a.setups||[]).filter(x=>x.status==='ACTIVE').forEach(x=>{found.push(x);maybeAlert(x,tf);});
+        (a.setups||[]).filter(x=>x.status==='CLOSED').forEach(x=>{foundClosed.push(x);});
+        (a.setups||[]).filter(x=>x.status==='FORMING').forEach(x=>{foundForming.push(x);});
+      }catch(e){summary[tf]='data load nahi hua — internet slow, dobara try hoga';}
+    }
+    if(key===curFeed+'|'+curSymbol[0]){
+      allActiveTrades=found;allClosedTrades=foundClosed;allFormingTrades=foundForming;allTfSummary=summary;
+      const anyOk=Object.values(summary).some(v=>!String(v).startsWith('data load nahi'));
+      if(anyOk){allActiveScanKey=key;allActiveScanAt=Date.now();}else{allActiveScanKey='';allActiveScanAt=0;setTimeout(()=>{if(tabVisible('active'))scanAllActive();},30000);}
+      renderSetups();
+    }
+  }finally{allActiveScanning=false;}
+}
+function finishedTradesHtml(engineClosed){
+  const fromLife=loadLifecycle().filter(r=>r.status==='CLOSED'&&r.symbol===curSymbol[0]);
+  const seen=new Set(fromLife.map(r=>[r.tf,r.dir,r.entry!=null?r.entry.toFixed(1):'',r.outcome].join('|')));
+  (engineClosed||[]).forEach(s=>{
+    const k=[s._tf||curTF,s.dir,s.entry!=null?s.entry.toFixed(1):'',s.outcome].join('|');
+    if(seen.has(k))return;seen.add(k);
+    fromLife.push({model:s.model,dir:s.dir,tf:s._tf||curTF,entry:s.entry,sl:s.sl,tp1:s.tp1,outcome:s.outcome,
+      closedAt:s.exitTime!=null?(s.exitTime<1e12?s.exitTime*1000:s.exitTime):Date.now(),firstSeenAt:Date.now()});
+  });
+  const closed=fromLife.sort((a,b)=>(b.closedAt||0)-(a.closedAt||0)).slice(0,3);
+  if(!closed.length)return '';
+  return '<div class="card"><b>✅ Khatam shuda trades</b><div class="small">Trade khatam ho chuki hai — result neeche hai, History me record ho gaya. Ab agli trade/setup ka wait karo.</div></div>'
+    +closed.map(r=>'<div class="card" data-setup-id="'+esc([curSymbol[0],r.tf,r.model,r.dir,r.entry!=null?r.entry.toFixed(1):''].join('|'))+'"><div class="statusBanner blocked" style="background:#14532d">✅ TRADE KHATAM — '+esc(r.outcome)+'</div>'
+      +'<div class="row"><span><b>'+esc(r.model)+'</b> '+(r.dir===1?'<span class="buy">BUY</span>':'<span class="sell">SELL</span>')+' <span class="badge" style="background:#713f12;color:#fde68a">'+esc(r.tf)+' setup</span></span>'
+      +'<span class="sub">'+esc(new Date(r.closedAt||r.firstSeenAt).toLocaleString('en-GB',{timeZone:'Asia/Karachi'}))+' PKT</span></div>'
+      +'<div class="row"><span>Entry / SL / TP</span><b>'+fmt(r.entry)+' / '+fmt(r.sl)+' / '+fmt(r.tp1)+'</b></div></div>').join('');
+}
+// ===== Background watch: har timeframe ki alag, engine spec ke saath =====
+// Pehle watch sirf selected TF ki hoti thi aur TF badalte hi purani TF ki
+// watch overwrite ho jati thi. Ab har TF ki watch alag rehti hai aur
+// background ko engine ka confirmSpec jata hai — background apna alag
+// zone-touch rule chala kar ACTIVE nahi bhej sakti (14 Dec confusion fix).
+let watchByTf={};
+function buildWatch(ss,tf,csForTf){
+  return (ss||[]).filter(s=>(s.status==='ACTIVE'||s.status==='FORMING')&&s.zone).map(s=>{
+    const pl=s.status==='ACTIVE'?{entry:s.entry,sl:s.sl,tp1:s.tp1,tpEstimate:!!s.tpEstimate,fibLow:s.fibLow}:(s.planned||{});
+    const spec=s.confirmSpec||null;
+    const period=TFPERIOD[tf]||3600;
+    return {
+      id:setupIdentity(s,tf),
+      symbol:curSymbol[0],tf:tf,model:s.model,dir:s.dir,status:s.status,
+      zoneBottom:Math.min(s.zone.bottom,s.zone.top),zoneTop:Math.max(s.zone.bottom,s.zone.top),
+      nearDist:tf===curTF?nearDistance(s):Math.max(Math.abs(s.zone.top-s.zone.bottom)*0.5,1),
+      entry:pl.entry!=null?pl.entry:null,sl:pl.sl!=null?pl.sl:null,tp:pl.tp1!=null?pl.tp1:null,
+      tpEstimate:!!pl.tpEstimate,fibLow:pl.fibLow!=null?pl.fibLow:null,
+      confirmReady:!!(s.confirmReady&&spec),
+      requireLeave:spec?!!spec.requireLeave:true,
+      leftAlready:spec?!!spec.leftAlready:false,
+      specFromTs:spec&&spec.fromTs!=null?spec.fromTs:0,
+      savedAt:Date.now(),
+      validUntil:Date.now()+Math.min(7*86400,period*72)*1000,
+      riskNote:s.riskNote||'',
+      caution:s.caution?'Caution bhi hai, card par parh lo.':'',
+      okxInst:curSymbol[4]||'',bar:(typeof OKXBAR!=='undefined'?OKXBAR[tf]:'')||'',
+      level:s.status==='ACTIVE'?s.entry:(s.dir===1?s.zone.top:s.zone.bottom),
+      title:'SBT Umair — '+s.status+' setup',
+      msg:curSymbol[0]+' '+tf+' '+s.model+' level ke qareeb hai'
+    };
+  });
+}
+function updateWatchFor(tf,ss,csForTf){
+  watchByTf[tf]=buildWatch(ss,tf,csForTf);
+  const watch=Object.keys(watchByTf).reduce((a,k)=>a.concat(watchByTf[k]),[]);
+  if(window.AndroidBridge&&AndroidBridge.setWatchLevels)try{AndroidBridge.setWatchLevels(JSON.stringify(watch));}catch(e){}
+}
+function renderSetups(){
+  const el=document.getElementById('setups');if(!el)return;
+  if(!analysis){
+    // Candles atki hon to Trades khaali "load ho raha hai" par na atke:
+    // baqi TF scan chalao, har TF ka haal aur retry wazeh dikhao.
+    const tradesEl0=document.getElementById('tab-active');
+    if(tradesEl0&&!tradesEl0.classList.contains('hidden'))scanAllActive();
+    const haal=TRADE_TFS.map(tf=>'<b>'+tf+':</b> '+esc(tf===curTF?'candles load ho rahi hain…':(allTfSummary[tf]||(allActiveScanning?'check ho raha hai…':'scan baqi hai')))).join('<br>');
+    const act0=allActiveTrades.filter(x=>x._tf!==curTF);
+    el.innerHTML='<div class="card"><b>🟢 ACTIVE Trades — saaray timeframes</b><div class="small">'+curTF+' ki candles abhi load ho rahi hain, baqi timeframes ka haal neeche hai.</div></div>'
+      +'<div class="card small"><b>Har timeframe ka haal:</b><br>'+haal+'</div>'
+      +(act0.length?act0.map(setupCard).join(''):'<div class="card small">Abhi tak kisi timeframe par ACTIVE trade confirm nahi hui — data aate hi yahan dikhegi. <button style="background:#f59e0b;color:#111;border:none;border-radius:6px;padding:4px 14px;font-weight:700" onclick="loadCandles(true)">Dobara Try Karo</button></div>');
+    return;
+  }
+  const ss=analysis.setups||[];
+  ss.forEach(x=>{x._tf=curTF;const acs=analysis.cs||candles;x._testT=(x.testIdx!=null&&acs[x.testIdx])?acs[x.testIdx].t:null;x._entryT=(x.entryIdx!=null&&acs[x.entryIdx])?acs[x.entryIdx].t:x._testT;});
+  updateLifecycle(ss,curTF,candles);
+  ss.forEach(s=>maybeAlert(s,curTF));
+  // Multi-TF ACTIVE scan sirf Trades tab khula ho tab — TwelveData credits bachane ke liye.
+  const tradesEl=document.getElementById('tab-active');
+  if(tradesEl&&!tradesEl.classList.contains('hidden'))scanAllActive();
+  const curAct=ss.filter(s=>s.status==='ACTIVE');
+  const seen=new Set(curAct.map(s=>setupIdentity(s,curTF)));
+  const otherAct=allActiveTrades.filter(s=>s._tf!==curTF&&!seen.has(setupIdentity(s,s._tf)));
+  const act=curAct.concat(otherAct);
+  const form=ss.filter(s=>s.status==='FORMING'),
+        blk=ss.filter(s=>s.status==='BLOCKED'||s.status==='INVALID');
+  let html='<div class="card"><b>'+esc(curSymbol[0])+' — '+esc(curSymbol[1])+' Trades</b><div class="small">ACTIVE trades har timeframe se aati hain. FORMING sirf selected timeframe ('+curTF+') ki hai.</div></div>';
+  html+='<div class="card"><b>🟢 ACTIVE Trades — saaray timeframes</b><div class="small">Sirf confirm shuda trades jo asal me chal rahi hain (M5–Daily). Har card par timeframe wazeh hai.'
+    +(allActiveScanning?' Baqi timeframes check ho rahe hain…':'')+'</div></div>';
+  if(analysis.overextended)html+='<div class="card small" style="border-color:#713f12"><b>OverExtended Wave (Lecture 20):</b> Fib 23–38% structural areas se door hai — fib zone par PD array ya IDM/sweep chahiye, phir M30/M15/M5 model; pehla target "3".</div>';
+  const m6zone=applicableHtfZones().find(h=>(h.tf==='Daily'||h.tf==='Weekly')&&h.zone.kind==='OB'&&!h.zone.mitigated&&analysis.lastPrice>=h.zone.bottom&&analysis.lastPrice<=h.zone.top);
+  if(m6zone)html+='<div class="card"><span class="badge forming">FORMING</span> <b>SBT Model 6 / Reversal (Lecture 11)</b><div class="small">Price '+esc(m6zone.tf)+' unmitigated OB ('+zoneRange(m6zone.zone)+') par hai — H1 par MSS ka wait, phir H1 model hi trade hai.</div></div>';
+  const curSummary=ss.length?ss.map(x=>x.status+' '+x.model+' '+(x.dir===1?'BUY':'SELL')).join(' · '):(analysis.noSetupReason||'koi setup nahi');
+  const tfHaal=TRADE_TFS.map(tf=>'<b>'+tf+':</b> '+esc(tf===curTF?curSummary:(allTfSummary[tf]||(allActiveScanning?'check ho raha hai…':'scan baqi hai')))).join('<br>');
+  // Har TF ka haal HAMESHA dikhega — ek ACTIVE (maslan sirf D1) milne par
+  // baqi TF ke FORMING/BLOCKED chhup nahi jayenge (14 Dec shikayat fix).
+  html+='<div class="card small"><b>Har timeframe ka haal:</b><br>'+tfHaal+'</div>';
+  html+=act.length?act.map(setupCard).join(''):'<div class="card small"><b>Abhi kisi timeframe par koi ACTIVE trade nahi chal rahi.</b> Jo setup FORMING hai us ki baqi condition poori honay par hi wo ACTIVE hoga aur yahan aayega.</div>';
+  const otherForm=allFormingTrades.filter(x=>x._tf!==curTF);
+  if(otherForm.length){
+    html+='<div class="card"><b>FORMING — baqi timeframes</b><div class="small">Tap karke us timeframe ki poori card dekho.</div>'
+      +otherForm.map(x=>'<div class="row" style="cursor:pointer" data-setup-id="'+esc(setupIdentity(x,x._tf))+'" onclick="setTF(\''+x._tf+'\')"><span><span class="badge forming">FORMING</span> <b class="'+(x.dir===1?'buy':'sell')+'">'+(x.dir===1?'BUY':'SELL')+'</b> '+esc(x.model)+'</span><span class="badge" style="background:#713f12;color:#fde68a">'+x._tf+'</span></div>').join('')
+      +'</div>';
+  }
+  html+=finishedTradesHtml(ss.filter(s=>s.status==='CLOSED').concat(allClosedTrades));
+  html+='<div class="card"><b>🟡 FORMING — sirf '+curTF+'</b><div class="tf" style="margin:6px 0">'+Object.keys(TFS).map(t=>'<button data-tf2="'+t+'" class="'+(t===curTF?'on':'')+'" onclick="setTF(\''+t+'\')">'+t+'</button>').join('')+'</div><div class="small">Jo timeframe select karoge sirf usi ki forming setups dikhengi. Abhi trade NAHI leni — planned levels tayyari ke liye hain.</div></div>';
+  html+=form.length?form.map(setupCard).join(''):'<div class="card small">Abhi '+curTF+' par koi FORMING setup nahi hai.</div>';
+  html+='<div class="card"><b>🔴 BLOCKED / No-Trade — '+curTF+'</b><div class="small">In par trade nahi leni, wajah card me hai.</div></div>';
+  html+=blk.length?blk.map(setupCard).join(''):'<div class="card small">Abhi koi BLOCKED setup nahi hai.</div>';
+  el.innerHTML=html;
+  updateWatchFor(curTF,ss,analysis.cs||candles);
+  if(tabVisible('history'))renderHistory(false);if(tabVisible('alerts'))renderAlertLog();
+}
+function openTradeFromNotification(setupId){
+  // Notification click: seedha Trades tab, usi setup card par scroll+highlight
+  // jahan Entry/SL/TP sab hai. Card na mile to Trades tab phir bhi khulega.
+  showTab('active');
+  const parts=String(setupId||'').split('|');
+  const tf=parts[2];
+  if(tf&&TFS[tf]&&tf!==curTF)setTF(tf);
+  let tries=0;
+  const iv=setInterval(()=>{
+    tries++;
+    const el=document.querySelector('[data-setup-id="'+CSS.escape(String(setupId))+'"]');
+    if(el){
+      clearInterval(iv);
+      el.scrollIntoView({behavior:'smooth',block:'start'});
+      el.style.outline='3px solid #f59e0b';
+      setTimeout(()=>{el.style.outline='';},4000);
+    }else if(tries>20)clearInterval(iv);
+  },500);
+}
+async function loadHTF(seq,tf,feed,mainBasis){
+  if(seq!==loadSeq)return;
+  // HTF credits budget: sirf H4/Daily/Weekly (zyada se zyada 3), cache 15 minute,
+  // TwelveData minute/day limit qareeb ho to HTF fetch skip (cache hi chalega).
+  const defs=[['H4','H4'],['D1','Daily'],['W1','Weekly']];
+  const zones=[];const respect=[];
+  // Current TF ki direction respect list me shamil karo
+  try{
+    const curCs=tf===curTF?candles:cleanCandles((await fetchCandlesFor(tf,feed,false,900)).cs);
+    if(curCs.length>=30){const d=SBTEngine.structureDirection(curCs.slice(-600));respect.push({label:tf==='D1'?'Daily':tf==='W1'?'Weekly':tf,dir:d.dir,reason:d.reason});}
+  }catch(e){}
+  for(const [htf,label] of defs){
+    if(seq!==loadSeq)return;
+    if(htf===tf)continue;
+    // TwelveData budget guard
+    if(feed==='twelvedata'){
+      const cached=feedCache[feed+'|'+curSymbol[0]+'|'+htf]||tdCache[curSymbol[0]+'|'+htf];
+      if(!cached&&tdCreditsToday()>=750)continue;
+      const recent=tdFetchTimes.filter(t=>Date.now()-t<60000).length;
+      if(!cached&&recent>=6)continue;
+    }
+    try{
+      const res=await fetchCandlesFor(htf,feed,false,900);
+      if(seq!==loadSeq)return;
+      // Feed mix nahi karni (Lecture 12/18): HTF basis main chart se alag ho to zones skip
+      if(res.basis!==mainBasis)continue;
+      const cs=cleanCandles(res.cs).slice(-600);
+      if(cs.length>=30){
+        zones.push(...SBTEngine.htfZonesFor(label,cs));
+        const d=SBTEngine.structureDirection(cs);
+        respect.push({label,dir:d.dir,reason:d.reason});
+      }
+    }catch(e){/* HTF na mile to main analysis baghair HTF zones ke chalegi, note respect me khaali rahega */}
+  }
+  if(seq!==loadSeq)return;
+  htfZones=zones;
+  const order={'Weekly':0,'Daily':1,'H4':2,'H2':2.5,'H1':3,'M30':4,'M15':5,'M5':6};
+  htfRespect=respect.sort((a,b)=>(order[a.label]??9)-(order[b.label]??9));
+  analyzeAndRender();
+}
+
+function oandaSave(){let t=document.getElementById('oaToken').value.trim();let st=document.getElementById('oaStatus');
+if(!t){st.textContent='OANDA token enter karo.';return;}
+secSet('oanda_token',t);localStorage.removeItem('oaToken');document.getElementById('oaToken').value='';
+st.innerHTML='<span class="green">Token secure storage me save ho gaya, auto-use on hai.</span> OANDA spot candles load kar raha hun...';
+Object.keys(feedCache).filter(k=>k.startsWith('oanda|')).forEach(k=>delete feedCache[k]);curFeed='oanda';localStorage.setItem('curFeed',curFeed);renderFeedBtns();loadCandles(false);}
+function oandaClear(){secClear('oanda_token');localStorage.removeItem('oaToken');
+Object.keys(feedCache).filter(k=>k.startsWith('oanda|')).forEach(k=>delete feedCache[k]);document.getElementById('oaStatus').textContent='OANDA token delete ho gaya.';loadCandles(false);}
+async function tdSave(){let k=document.getElementById('tdKey').value.trim();let st=document.getElementById('tdStatus');
+if(!k){st.innerHTML='<span class="red">TwelveData API key enter karo.</span>';return;}
+st.textContent='Key verify kar raha hun — TwelveData se test candles mang raha hun (1 credit)...';
+let cs;
+try{cs=await fetchTwelveData(curTF,true,k);}
+catch(e){
+  // Ghalat key / limit / network: key SAVE NAHI hogi, wazeh error dikhega
+  st.innerHTML='<span class="red"><b>Key save nahi hui.</b> '+esc(tdStatusMsg||'TwelveData se verify nahi ho saka.')+'</span>';
+  return;
+}
+if(!cs||!cs.length){st.innerHTML='<span class="red"><b>Key save nahi hui.</b> TwelveData se candles khaali aayi hain — thodi dair baad dobara Save dabao.</span>';return;}
+// Verify kamyab — ab save karo
+secSet('twelvedata_key',k);
+if(secGet('twelvedata_key')!==k){st.innerHTML='<span class="red">Key verify ho gayi lekin browser local storage me save nahi hui — dobara try karo.</span>';return;}
+document.getElementById('tdKey').value='';
+tdLimitMsg='';
+// Test-fetch ki candles hi cache me daal do taake dobara credit na lage
+tdCache[curSymbol[0]+'|'+curTF]={at:Date.now()/1000,cs};tdSaveCache();
+Object.keys(feedCache).filter(x=>x.startsWith('twelvedata|')).forEach(x=>delete feedCache[x]);
+document.getElementById('tdSaveInfo').innerHTML='<b class="green">API key save hai, auto-use on hai.</b> Dobara enter karne ki zaroorat nahi. Change karna ho to neeche Key Delete / Change Karo dabao.';
+st.innerHTML='<span class="green"><b>Key verify ho gayi aur secure storage me save hai.</b></span> TwelveData XAU/USD spot feed lag raha hai...';
+curFeed='twelvedata';localStorage.setItem('curFeed',curFeed);renderFeedBtns();htfZones=[];htfRespect=[];
+loadCandles(false);}
+function tdClear(){secClear('twelvedata_key');tdCache={};tdSaveCache();tdStatusMsg='';tdLimitMsg='';
+Object.keys(feedCache).filter(x=>x.startsWith('twelvedata|')).forEach(x=>delete feedCache[x]);
+document.getElementById('tdStatus').innerHTML='<span class="red">TwelveData key delete ho gayi.</span> Nayi key enter karke Save dabao — pehle verify hogi, phir save.';
+loadCandles(false);}
+function initFeedStatus(){
+if(secGet('twelvedata_key'))document.getElementById('tdSaveInfo').innerHTML='<b class="green">API key save hai, auto-use on hai.</b> Dobara enter karne ki zaroorat nahi. Change karna ho to neeche Key Delete / Change Karo dabao.';
+let oldTok=localStorage.getItem('oaToken');
+if(oldTok&&!secGet('oanda_token')){secSet('oanda_token',oldTok);localStorage.removeItem('oaToken');}
+if(secGet('oanda_token'))document.getElementById('oaStatus').innerHTML='<span class="green">OANDA token save hai, auto-use on hai.</span>';
+renderFeedBtns();}
+async function fxcmLogin(auto){
+let u=document.getElementById('fxUser').value.trim(),p=document.getElementById('fxPass').value;
+let st=document.getElementById('fxStatus');
+if(auto&&window.AndroidBridge){let saved=AndroidBridge.getLogin();
+if(saved){let parts=saved.split('\n');u=parts[0]||'';p=parts.slice(1).join('\n');
+document.getElementById('fxUser').value=u;
+document.getElementById('fxSaveInfo').innerHTML='<b class="green">Login save hai, auto-connect on hai.</b> App khulte hi khud FXCM se connect ho raha hai, dobara enter karne ki zaroorat nahi. Change karna ho to neeche Logout / Login Change Karo dabao.';}}
+if(!u||!p){if(!auto)st.textContent='User ID aur password enter karo.';return;}
+if(window.AndroidBridge&&!auto)AndroidBridge.saveLogin(u,p);
+st.textContent=(auto?'Save shuda login se auto-connect kar raha hun...':'Login secure storage me save ho gaya, FXCM demo se connect kar raha hun...');
+try{let r=await fetch('https://endpoints-demo.fxcm.com/iam/trading-systems/'+encodeURIComponent(u),
+{headers:{'X-COOKIE-DOMAIN':'fxcm.com'},credentials:'include'});
+let j=await r.json();let sess=Array.isArray(j)?j[0]:j;
+let xsrf=r.headers.get('x-xsrf-token')||'';
+let r2=await fetch('https://endpoints-demo.fxcm.com/iam/authenticate/',{method:'POST',credentials:'include',
+headers:{'Content-Type':'application/json','X-COOKIE-DOMAIN':'fxcm.com','X-XSRF-TOKEN':xsrf},
+body:JSON.stringify({loginId:u,password:p,tradingSessionId:sess.tradingSessionId,
+tradingSessionSubId:sess.tradingSessionSubId,appName:'SBT Umair'})});
+if(r2.ok){st.innerHTML='<span class="green">FXCM login kamyab, auto-connect on hai.</span> Note: FXCM ki asal spot candles ke liye FCLite package chahiye jo Gehtsoft registry me is waqt maujood nahi (404 verify kiya gaya hai), is liye candles abhi selected feed (TwelveData/OANDA) warna GC=F labeled fallback par hain — jhoota FXCM daawa nahi. Package wapas aate hi asal FXCM candles lag jayengi, login dobara enter nahi karna parega.';}
+else st.textContent='FXCM login nahi hua (status '+r2.status+'). User ID/password check karo — demo account 30 din me expire hota hai. Theek karke Logout / Login Change se naya enter kar sakte ho.';
+}catch(e){st.textContent='FXCM server se rabta nahi hua. Internet check karo. Page dobara kholne par login phir enter karna hoga (website save nahi karti). Candles labeled fallback par chal rahi hain.';}}
+function fxcmLogout(){if(window.AndroidBridge)AndroidBridge.clearLogin();
+document.getElementById('fxUser').value='';document.getElementById('fxPass').value='';
+document.getElementById('fxSaveInfo').textContent='Login delete ho gaya. Naya FXCM demo User ID/password enter karke Connect dabao, website login save nahi karti, is liye dobara kholne par phir enter karna hoga.';
+document.getElementById('fxStatus').textContent='Logout ho gaya, form saaf kar diya gaya hai (website login save nahi karti).';}
+function renderNotifPermStatus(){
+  const el=document.getElementById('notifPermStatus');if(!el)return;
+  if(!(window.AndroidBridge&&AndroidBridge.notificationPermission)){
+    const p=window.Notification?Notification.permission:'unsupported';
+    el.innerHTML=p==='granted'?'<span class="green"><b>Browser notification permission: Allow hai</b> - website ka tab browser me khula ho to teen stage notifications aayengi. Tab band ho to website notification nahi bhej sakti (background alerts sirf APK me hain).</span>'
+      :p==='denied'?'<span class="red"><b>Browser notification permission: Block hai</b> - browser ke address bar me site settings se Notifications Allow karo, warna website notification nahi aayegi. Alerts tab me record phir bhi bane ga.</span>'
+      :p==='unsupported'?'<span class="red">Is browser me notifications support nahi - alerts sirf is tab ke record me dikhenge.</span>'
+      :'Browser notification permission abhi nahi di - neeche wala button dabao aur Allow karo. Notifications sirf tab khula honay par aayengi.';
+    return;
+  }
+  let st='unknown';try{st=AndroidBridge.notificationPermission();}catch(e){}
+  el.innerHTML=st==='granted'?'<span class="green"><b>Notification permission: Allow hai</b> - teen stage notifications aayengi. Battery bhi Unrestricted kar lo.</span>'
+    :st==='denied'?'<span class="red"><b>Notification permission: Allow NAHI hai</b> - neeche wala button dabao ya Settings se notifications ON karo.</span>'
+    :'Notification permission status app ke andar hi check hota hai - Test Alert bhej kar confirm kar lo.';
+}
+function requestNotifPermission(){
+  if(window.AndroidBridge&&AndroidBridge.requestNotificationPermission){try{AndroidBridge.requestNotificationPermission();}catch(e){}}
+  else if(window.Notification&&Notification.requestPermission){try{Notification.requestPermission().then(function(){renderNotifPermStatus();});}catch(e){}}
+  setTimeout(renderNotifPermStatus,800);
+}
+function openNotifSettings(){
+  if(window.AndroidBridge&&AndroidBridge.openNotificationSettings){try{AndroidBridge.openNotificationSettings();}catch(e){}return;}
+  const el=document.getElementById('alertLog');if(el)el.textContent='Website par alag settings page nahi khulta - browser ke address bar me site settings (lock/tune icon) se Notifications Allow karo.';
+}
+function openBatterySettings(){
+  if(window.AndroidBridge&&AndroidBridge.openBatterySettings){try{AndroidBridge.openBatterySettings();}catch(e){}return;}
+  const el=document.getElementById('alertLog');if(el)el.textContent='Battery setting sirf Android APK ke liye hai - website par zaroorat nahi. Bas website ka tab khula rakho, tab band honay par notification nahi aayegi.';
+}
+function testAlert(){
+  let sent=false;
+  if(window.AndroidBridge&&AndroidBridge.notify){try{AndroidBridge.notify('SBT Umair','Test alert - alerts kaam kar rahe hain.');sent=true;}catch(e){}}
+  else sent=webNotify('SBT Umair','Test alert - alerts kaam kar rahe hain (website tab khula hai).');
+  document.getElementById('alertLog').textContent=sent
+    ?'Test alert bheja gaya '+new Date().toLocaleTimeString()+' - notification dikhni chahiye.'
+    :'Test alert nahi gaya - pehle "Notification Permission Allow Karo" dabao aur browser me Allow karo. Website notification sirf tab khula honay par aati hai.';
+  renderNotifPermStatus();
+}
+
+// ===== Fundamentals / COT / Trade Plan (Lecture 30-33, information sirf) =====
+function renderFundFactors(){
+  const el=document.getElementById('fundFactors');if(!el||!window.SBTEngine)return;
+  const cats=[['growth','Economic Growth'],['inflation','Inflation'],['labour','Labour Market']];
+  el.innerHTML=cats.map(([cat,label])=>'<b style="display:block;margin-top:8px">'+label+'</b>'
+    +SBTEngine.FUNDAMENTAL_FACTORS[cat].map((f,i)=>'<div class="row"><span>'+esc(f)+'</span><select data-fund-cat="'+cat+'" data-fund-i="'+i+'" style="width:110px"><option value="1">+1 positive</option><option value="0" selected>0 neutral</option><option value="-1">-1 negative</option></select></div>').join('')
+  ).join('');
+}
+function calcFundamentals(){
+  const input={growth:[],inflation:[],labour:[]};let touched=0;
+  document.querySelectorAll('[data-fund-cat]').forEach(sel=>{const v=+sel.value;input[sel.dataset.fundCat].push(v);if(v!==0)touched++;});
+  // Sirf non-zero factors count karo taake ek news par direction na nikle;
+  // saaray zero hon to bhi score 0 neutral information hai.
+  const nz={growth:input.growth.filter(v=>v!==0),inflation:input.inflation.filter(v=>v!==0),labour:input.labour.filter(v=>v!==0)};
+  const r=SBTEngine.scoreFundamentals(touched?nz:input);
+  const ccy=(document.getElementById('fundCcy').value||'Currency').trim();
+  document.getElementById('fundOut').innerHTML='<b>'+esc(ccy)+' score: '+(r.overall>0?'+':'')+r.overall+'</b> (growth '+(r.totals.growth>0?'+':'')+r.totals.growth+', inflation '+(r.totals.inflation>0?'+':'')+r.totals.inflation+', labour '+(r.totals.labour>0?'+':'')+r.totals.labour+')'
+    +(r.direction?' — '+esc(r.direction)+' (information, signal nahi)':' — direction nahi nikali gayi')
+    +'<br>'+esc(r.note);
+}
+function calcVix(){const v=parseFloat(document.getElementById('vixVal').value);
+  const r=SBTEngine.vixRiskEnvironment(isFinite(v)?v:null);
+  document.getElementById('vixOut').innerHTML=(r.regime?'<b>'+esc(r.regime.replace('_',' '))+'</b> — ':'')+esc(r.note);}
+function calcInflation(){const v=parseFloat(document.getElementById('inflVal').value);
+  const r=SBTEngine.inflationPolicy(isFinite(v)?v:null);
+  document.getElementById('inflOut').innerHTML=(r.policy?'<b>'+esc(r.policy.replace('_',' / '))+'</b> — ':'')+esc(r.note);}
+function calcBond(){const r=SBTEngine.bondYield(parseFloat(document.getElementById('bondCoupon').value),parseFloat(document.getElementById('bondPrice').value));
+  document.getElementById('bondOut').innerHTML=esc(r.note);}
+function openCotExternal(){const url='https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm';
+  if(window.AndroidBridge&&AndroidBridge.openUrl)AndroidBridge.openUrl(url);else window.open(url,'_blank');}
+function calcCot(){const num=id=>{const v=parseFloat(document.getElementById(id).value);return isFinite(v)?v:null;};
+  const r=SBTEngine.cotInfo({long:num('cotLong'),short:num('cotShort'),prevNet:num('cotPrev')});
+  document.getElementById('cotOut').innerHTML=esc(r.note);}
+function calcMomentum(){const v=parseInt(document.getElementById('deepCorr').value,10);
+  const r=SBTEngine.momentumExhaustion({deepCorrections:isFinite(v)?v:0});
+  document.getElementById('momOut').innerHTML=(r.warning?'<b style="color:#f87171">WARNING</b> — ':'')+esc(r.note);}
+function calcTradePlan(){const num=id=>{const v=parseFloat(document.getElementById(id).value);return isFinite(v)?v:0;};
+  const r=SBTEngine.tradePlanCheck({baseRiskPct:num('tpRisk')||1,dailyLossPct:num('tpDailyLoss'),drawdownPct:num('tpDrawdown')});
+  document.getElementById('tpOut').innerHTML='<b>'+(r.allowed?'Trade plan ke andar hai — risk '+r.riskPct+'%':'Trade NAHI leni / risk adjust karo — risk '+r.riskPct+'%')+'</b><br>'+esc(r.note);}
+renderFundFactors();
+
+// ===== Auto Fundamentals: free sources, koi key nahi =====
+let __fetchSeq=0;const __fetchPending={};
+window.__sbtFetchCb=function(id,body){const p=__fetchPending[id];if(p){delete __fetchPending[id];p(body||'');}};
+function bridgeFetch(url,timeoutMs){return new Promise(res=>{
+  if(!(window.AndroidBridge&&AndroidBridge.fetchUrlAsync)){webFetchText(url,timeoutMs||20000).then(res);return;}
+  const id='f'+(++__fetchSeq);let done=false;
+  __fetchPending[id]=v=>{if(!done){done=true;res(v);}};
+  setTimeout(()=>{if(!done){done=true;delete __fetchPending[id];res('');}},timeoutMs||30000);
+  try{AndroidBridge.fetchUrlAsync(url,id);}catch(e){if(!done){done=true;delete __fetchPending[id];res('');}}
+});}
+async function fundFetch(url){try{const t=await bridgeFetch(url);if(t)return t;return await webFetchText(url);}catch(e){return '';}}
+function yahooLast(txt){try{const j=JSON.parse(txt);const r=j.chart.result[0];const c=r.indicators.quote[0].close.filter(v=>v!=null);return c.length?{v:c[c.length-1],prev:c.length>1?c[c.length-2]:null}:null;}catch(e){return null;}}
+function fredLast(txt){const rows=txt.trim().split('\n').slice(1).map(l=>l.split(',')).filter(r=>r[1]&&isFinite(+r[1]));if(rows.length<2)return null;const last=rows[rows.length-1],prev=rows[rows.length-2];const yoy=rows.length>12?((+last[1]/+rows[rows.length-13][1])-1)*100:null;return{date:last[0],v:+last[1],prev:+prev[1],yoy};}
+async function loadAutoFundamentals(force){
+  const out=document.getElementById('autoFundOut');if(!out)return;
+  try{const cache=JSON.parse(localStorage.getItem('autoFund')||'null');if(!force&&cache&&Date.now()-cache.t<3600000){out.innerHTML=cache.html;chatFundText=cache.html.replace(/<br\s*\/?>/g,'\n').replace(/<[^>]+>/g,'');return;}}catch(e){}
+  out.innerHTML='Live data aa raha hai…';
+  const enc=encodeURIComponent;
+  const [vixT,tnxT,dxyT,cotT,oiT,cpiT,payT,unrT,clmT,retT,sentT,newsT]=await Promise.all([
+    fundFetch('https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX?range=5d&interval=1d'),
+    fundFetch('https://query1.finance.yahoo.com/v8/finance/chart/%5ETNX?range=5d&interval=1d'),
+    fundFetch('https://query1.finance.yahoo.com/v8/finance/chart/DX-Y.NYB?range=5d&interval=1d'),
+    fundFetch('https://publicreporting.cftc.gov/resource/6dca-aqww.json?$limit=2&cftc_contract_market_code=088691&$order='+enc('report_date_as_yyyy_mm_dd DESC')),
+    fundFetch('https://www.okx.com/api/v5/public/open-interest?instType=SWAP&instId=XAU-USDT-SWAP'),
+    fundFetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL&cosd=2024-01-01'),
+    fundFetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=PAYEMS&cosd=2025-01-01'),
+    fundFetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=UNRATE&cosd=2025-01-01'),
+    fundFetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=ICSA&cosd=2025-06-01'),
+    fundFetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=RSAFS&cosd=2025-01-01'),
+    fundFetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=UMCSENT&cosd=2025-01-01'),
+    fundFetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json')
+  ]);
+  const vix=yahooLast(vixT),tnx=yahooLast(tnxT),dxy=yahooLast(dxyT);
+  let cot=null;try{const a=JSON.parse(cotT);if(a&&a[0]){const L=+a[0].noncomm_positions_long_all,S=+a[0].noncomm_positions_short_all;const pL=a[1]?+a[1].noncomm_positions_long_all:null,pS=a[1]?+a[1].noncomm_positions_short_all:null;cot={date:(a[0].report_date_as_yyyy_mm_dd||'').slice(0,10),long:L,short:S,net:L-S,prevNet:(pL!=null&&pS!=null)?pL-pS:null,oi:+a[0].open_interest_all,oiChange:+a[0].change_in_open_interest_all};}}catch(e){}
+  let oi=null;try{const j=JSON.parse(oiT);if(j.data&&j.data[0])oi={usd:+j.data[0].oiUsd,ccy:+j.data[0].oiCcy};}catch(e){}
+  const cpi=fredLast(cpiT),pay=fredLast(payT),unr=fredLast(unrT),clm=fredLast(clmT),ret=fredLast(retT),sent=fredLast(sentT);
+  // Auto scoring trend-based (Lecture 31 +1/0/-1), forecast surprise news se alag
+  const sc=[];let score=0;
+  const add=(label,val,pts)=>{if(pts==null)return;score+=pts;sc.push(label+': '+val+' → '+(pts>0?'+1':pts<0?'-1':'0'));};
+  if(pay)add('NFP/Payrolls change',(pay.v-pay.prev).toFixed(0)+'K ('+pay.date+')',(pay.v-pay.prev)>0?1:(pay.v-pay.prev)<0?-1:0);
+  if(unr)add('Unemployment',unr.v+'% ('+unr.date+')',unr.v<unr.prev?1:unr.v>unr.prev?-1:0);
+  if(clm)add('Jobless Claims',Math.round(clm.v/1000)+'K ('+clm.date+')',clm.v<clm.prev?1:clm.v>clm.prev?-1:0);
+  if(ret)add('Retail Sales','$'+Math.round(ret.v/1000)+'B ('+ret.date+')',ret.v>ret.prev?1:ret.v<ret.prev?-1:0);
+  if(sent)add('Consumer Sentiment',sent.v+' ('+sent.date+')',sent.v>sent.prev?1:sent.v<sent.prev?-1:0);
+  if(cpi&&cpi.yoy!=null)add('CPI YoY',cpi.yoy.toFixed(2)+'% ('+cpi.date+')',cpi.yoy>2?1:cpi.yoy<2?-1:0);
+  // News actual vs forecast (is haftay USD, jo release ho chuki)
+  let newsScore=0,newsLines=[];
+  try{const ev=JSON.parse(newsT);(ev||[]).filter(e=>e.country==='USD'&&e.actual&&e.forecast).slice(-8).forEach(e=>{const a=parseFloat(String(e.actual).replace(/[^0-9.\-]/g,'')),f=parseFloat(String(e.forecast).replace(/[^0-9.\-]/g,''));if(!isFinite(a)||!isFinite(f))return;let pts=a>f?1:a<f?-1:0;if(/unemployment|claims/i.test(e.title))pts=-pts;newsScore+=pts;newsLines.push(e.title+': actual '+e.actual+' vs forecast '+e.forecast+' → '+(pts>0?'+1':pts<0?'-1':'0'));});}catch(e){}
+  // Fill manual inputs backup ke tor par
+  if(vix)document.getElementById('vixVal').value=vix.v.toFixed(2);
+  if(cpi&&cpi.yoy!=null)document.getElementById('inflVal').value=cpi.yoy.toFixed(2);
+  if(cot){document.getElementById('cotLong').value=cot.long;document.getElementById('cotShort').value=cot.short;if(cot.prevNet!=null)document.getElementById('cotPrev').value=cot.prevNet;}
+  const fmt=n=>n==null?'—':Math.round(n).toLocaleString('en-US');
+  let html='';
+  html+='<b>Risk Environment:</b> '+(vix?('VIX '+vix.v.toFixed(2)+' — '+(vix.v>20?'<span class="red">20 se upar, fear / Risk Off</span>':'20 se neeche, confidence / Risk On')+' (Lecture 30)'):'VIX data nahi aaya')+'<br>';
+  html+='<b>US10Y Yield:</b> '+(tnx?(tnx.v.toFixed(2)+'%'+(tnx.prev!=null?' ('+(tnx.v>=tnx.prev?'upar':'neeche')+' kal se) — yield upar = dollar strong, gold par pressure (Lecture 32)':'')):'data nahi aaya')+'<br>';
+  html+='<b>Dollar Index (DXY):</b> '+(dxy?dxy.v.toFixed(2)+(dxy.prev!=null?' ('+(dxy.v>=dxy.prev?'strong':'weak')+' kal se)':''):'data nahi aaya')+'<br>';
+  if(cot)html+='<b>COT Gold (CFTC, '+cot.date+' report, Friday release lag):</b> Non-Commercial Long '+fmt(cot.long)+', Short '+fmt(cot.short)+', <b>Net '+(cot.net>=0?'+':'')+fmt(cot.net)+'</b>'+(cot.prevNet!=null?' (pichli report '+(cot.prevNet>=0?'+':'')+fmt(cot.prevNet)+', change '+(cot.net-cot.prevNet>=0?'+':'')+fmt(cot.net-cot.prevNet)+' — '+(cot.net>cot.prevNet?'accumulation barh rahi hai':'distribution/profit taking')+')':'')+'<br><b>COMEX Open Interest:</b> '+fmt(cot.oi)+' contracts (change '+(cot.oiChange>=0?'+':'')+fmt(cot.oiChange)+')<br>';
+  if(!cot)html+='<b>COT Gold / COMEX Open Interest:</b> data abhi nahi aaya (feed slow) — auto dobara try hoga, ya Refresh dabao<br>';
+  if(oi)html+='<b>OKX Gold Open Interest:</b> $'+(oi.usd/1e6).toFixed(1)+'M ('+fmt(oi.ccy)+' oz) — OI barhna = nayi positions, girna = positions band ho rahi hain<br>';
+  if(!oi)html+='<b>OKX Gold Open Interest:</b> data abhi nahi aaya (feed slow) — auto dobara try hoga, ya Refresh dabao<br>';
+  html+='<b>USD Economic Score (auto, trend-based): '+(score>0?'+':'')+score+'</b><br>'+sc.map(esc).join('<br>')+'<br>';
+  if(newsLines.length)html+='<b>Is haftay news surprise score: '+(newsScore>0?'+':'')+newsScore+'</b><br>'+newsLines.map(esc).join('<br>')+'<br>';
+  const total=score+newsScore;
+  html+='<div style="margin-top:8px;padding:8px;border:1px solid #f59e0b;border-radius:8px"><b>Ab kya expect hai (information, signal NAHI):</b> ';
+  const parts=[];
+  if(vix)parts.push(vix.v>20?'Risk Off mahol hai, safe haven (gold) ki demand support mil sakti hai':'Risk On mahol hai, gold par safe-haven demand kam ho sakti hai');
+  if(total>1)parts.push('USD data overall strong hai ('+(total>0?'+':'')+total+'), dollar strong ho to gold par pressure aata hai');
+  else if(total<-1)parts.push('USD data overall weak hai ('+total+'), dollar weak ho to gold ko support milta hai');
+  else parts.push('USD data mixed hai ('+(total>0?'+':'')+total+'), koi wazeh fundamental direction nahi');
+  if(cot&&cot.prevNet!=null)parts.push(cot.net>cot.prevNet?'smart money gold me accumulation barha rahi hai':'smart money gold me profit taking/distribution kar rahi hai');
+  if(tnx&&tnx.prev!=null)parts.push(tnx.v>=tnx.prev?'yields upar ja rahi hain jo gold ke liye headwind hai':'yields neeche aa rahi hain jo gold ke liye support hai');
+  html+=esc(parts.join('; '))+'.<br>Sir ka usool: direction Technical + COT + Risk + Economic Health ke combination se, ek cheez par trade nahi (Lecture 30). Apna structure/model pehle, ye sirf background hai.</div>';
+  html+='<div style="margin-top:6px">Sources (free, koi key nahi): Yahoo Finance (VIX/US10Y/DXY), CFTC public COT, OKX Open Interest, FRED economic data, ForexFactory news. Update: '+new Date().toLocaleString('en-GB',{timeZone:'Asia/Karachi'})+' PKT. Manual inputs neeche backup ke tor par hain, auto values bhar di gayi hain.</div>';
+  out.innerHTML=html;chatFundText=html.replace(/<br\s*\/?>/g,'\n').replace(/<[^>]+>/g,'');
+  try{localStorage.setItem('autoFund',JSON.stringify({t:Date.now(),html}));}catch(e){}
+}
+
+function calc(){let acc=+document.getElementById('acc').value,risk=+document.getElementById('risk').value;
+let sl=+document.getElementById('slp').value,tp=+document.getElementById('tpp').value;
+if(risk>2){document.getElementById('calcOut').innerHTML='<span class="red">Risk 2% se zyada hai — Lecture 25: maximum allowed risk 0.5%–2%, koi exception nahi.</span>';return;}
+let riskUsd=acc*risk/100;let lot=riskUsd/(sl*10);let rr=tp/sl;
+document.getElementById('calcOut').innerHTML=`Risk: $${riskUsd.toFixed(2)}<br>Lot size: <b>${lot.toFixed(3)}</b> (gold)<br>RR: 1:${rr.toFixed(2)} ${rr<2?'<span class="red">— 1:2 se kam, trade nahi lena</span>':'<span class="green">— theek hai</span>'}`;}
+function saveJournal(){let j=JSON.parse(localStorage.getItem('journal')||'[]');
+j.unshift({d:new Date().toLocaleString(),m:document.getElementById('jModel').value,tf:document.getElementById('jTf').value,
+e:document.getElementById('jEntry').value,r:document.getElementById('jResult').value,rv:document.getElementById('jReview').value});
+localStorage.setItem('journal',JSON.stringify(j));renderJournal();}
+function renderJournal(){let j=JSON.parse(localStorage.getItem('journal')||'[]');
+document.getElementById('journalList').innerHTML=j.map(x=>`<div class="row"><span>${esc(x.d)} ${esc(x.m)} ${esc(x.tf)}</span><span>${esc(x.r)}</span></div><div class="small">${esc(x.e)} — ${esc(x.rv)}</div>`).join('')||'Journal khaali hai.';}
+
+// ===== Chart drag / pinch (TradingView jaisa) =====
+(function(){let cv=document.getElementById('cv');let ptrs=new Map();
+let startX=0,startOffset=0,pinchDist=0,startCount=60;
+cv.addEventListener('pointerdown',e=>{ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+try{cv.setPointerCapture(e.pointerId);}catch(err){}
+if(ptrs.size===1){startX=e.clientX;startOffset=viewOffset;}
+if(ptrs.size===2){let v=[...ptrs.values()];pinchDist=Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y);startCount=viewCount;}});
+cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;
+ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+let rect=cv.getBoundingClientRect();let bwPx=rect.width*0.749/Math.max(1,viewCount);
+if(ptrs.size===1){let dx=e.clientX-startX;
+// right drag = peeche history ki taraf
+viewOffset=startOffset+Math.round(dx/bwPx);clampView(analysis?analysis.cs.length:0);draw();}
+else if(ptrs.size===2){let v=[...ptrs.values()];
+let d=Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y);
+if(pinchDist>0){viewCount=Math.round(startCount*pinchDist/Math.max(10,d));
+clampView(analysis?analysis.cs.length:0);draw();}}});
+function endPtr(e){ptrs.delete(e.pointerId);
+if(ptrs.size===1){let v=[...ptrs.values()][0];startX=v.x;startOffset=viewOffset;}}
+cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endPtr);
+cv.addEventListener('wheel',e=>{e.preventDefault();
+viewCount=Math.round(viewCount*(e.deltaY>0?1.15:0.87));
+clampView(analysis?analysis.cs.length:0);draw();},{passive:false});
+cv.addEventListener('dblclick',()=>{viewOffset=0;viewCount=60;draw();});})();
+// ===== Live tick: har 3 second, current candle live move =====
+const TFSEC={M5:300,M15:900,M30:1800,H1:3600,H2:7200,H4:14400,D1:86400,W1:604800};
+let lastTickAt=0,lastAnalyzeAt=0,lastRolloverT=0;
+async function tick(){let now=Date.now();if(now-lastTickAt<2500)return;lastTickAt=now;
+let price=null;
+try{
+if(curSymbol[4]&&(curFeed==='okx'||curSymbol[2]==='Crypto')){let j=JSON.parse(await fetchTextTimeout('https://www.okx.com/api/v5/market/ticker?instId='+curSymbol[4],6000));if(j.data&&j.data[0])price=+j.data[0].last;}
+else if(curSymbol[0]==='XAU/USD'||curSymbol[0]==='XAG/USD'){let j=JSON.parse(await fetchTextTimeout('https://api.gold-api.com/price/'+curSymbol[0].slice(0,3),6000));price=j.price;}
+else if(candles.length){price=candles[candles.length-1].c;}
+}catch(e){}
+if(!price||!isFinite(price))return;
+spot=price;document.getElementById('spot').textContent=fmtPrice(spot);updateLivePriceEls();checkSetupStages();
+// Current candle update sirf wahan jahan tick usi feed ki price hai:
+// OKX ticker = OKX candle, spot tick = TwelveData/OANDA spot candle.
+// Yahoo/FXCM fallback futures hai, spot tick se candle distort hogi — sirf LIVE line.
+let sameBasis=!isFallback&&((curFeed==='okx'&&!!curSymbol[4])||curFeed==='twelvedata'||curFeed==='oanda');
+document.getElementById('spotSrc').textContent=curSymbol[4]&&(curFeed==='okx'||curSymbol[2]==='Crypto')?'live: OKX '+curSymbol[4]:(curSymbol[0]==='XAU/USD'||curSymbol[0]==='XAG/USD'?'live spot: gold-api.com':'last candle price — Refresh par update');
+let lastC=candles[candles.length-1];
+// Sirf FORMING candle tick se update hogi. Pehle period ke 1.5 guna tak
+// update hota tha, is liye band ho chuki candle ka close/h/l live price se
+// overwrite ho jata tha aur BoS/structure ghalat/purana reh jata tha.
+if(sameBasis&&lastC&&Date.now()/1000>=lastC.t&&(Date.now()/1000-lastC.t)<TFSEC[curTF]){
+lastC.c=price;if(price>lastC.h)lastC.h=price;if(price<lastC.l)lastC.l=price;}
+if(viewOffset===0)draw();
+// Nayi candle ka waqt aa gaya ho to candles refresh (TwelveData cache credits bachayega,
+// lekin nayi candle ke liye force — sirf period change par, har tick par nahi)
+if(lastC&&(Date.now()/1000-lastC.t)>=TFSEC[curTF]){
+// Testing candle band ho gayi — foran re-analyze karo taake FORMING setup
+// confirmation par usi waqt ACTIVE ho jaye (agli candle opening entry).
+if(lastRolloverT!==lastC.t){lastRolloverT=lastC.t;lastAnalyzeAt=now;analyzeAndRender();}
+loadCandles(false);} // nayi candle: cacheStale ki wajah se fresh fetch lazmi hoga, purana structure nahi rahega
+// Setups/marking har 20 second re-evaluate, har tick par nahi (history duplicate na ho)
+if(now-lastAnalyzeAt>30000&&candles.length){lastAnalyzeAt=now;analyzeAndRender();}}
+
+
+// ===== News: ForexFactory calendar (faireconomy weekly JSON), PKT =====
+let newsCache={at:0,html:''};
+function newsImpactIcon(imp){imp=String(imp||'').toLowerCase();
+ return imp==='high'?'🔴 High':imp==='medium'?'🟠 Medium':imp==='low'?'🟡 Low':'⚪ '+esc(imp||'—');}
+function goldRelevant(title){return /fomc|fed|powell|interest rate|cpi|inflation|nonfarm|non-farm|payroll|unemployment|gdp|pce|retail sales|ism|ppi|jobless|treasury|bond|dollar|core/i.test(title||'');}
+function newsRowsHtml(rows,todayPKT,sourceNote){
+  let html='<div class="small">Date (Pakistan): <b>'+esc(todayPKT)+'</b> · Sirf USD (US) news · Waqt Pakistani time (PKT) me hai.</div>';
+  if(!rows.length)html+='<div class="card small">Aaj koi US news calendar me nahi hai.</div>';
+  html+=rows.map(x=>{
+    const time=x.d.toLocaleTimeString('en-GB',{timeZone:'Asia/Karachi',hour:'2-digit',minute:'2-digit'});
+    const gold=goldRelevant(x.title);
+    const high=String(x.impact||'').toLowerCase()==='high';
+    return '<div class="row" style="'+(high?'background:#450a0a;border-radius:8px;padding:8px':'')+'"><span><b>'+esc(time)+' PKT</b> '+(gold?'⭐ ':'')+esc(x.title)+'<br><span class="sub">'+newsImpactIcon(x.impact)+(gold?' · ⭐ Gold par asar wali':'')+'</span></span>'
+      +'<span style="text-align:right" class="sub">Forecast: '+esc(x.forecast||'—')+'<br>Previous: '+esc(x.previous||'—')+(x.actual?'<br><b>Actual: '+esc(x.actual)+'</b>':'')+'</span></div>';
+  }).join('');
+  html+='<div class="small" style="margin-top:8px">'+esc(sourceNote)+' Waqt/impact calendar ke hisab se hai, tabdeeli mumkin hai — trade se pehle confirm kar lo.</div>';
+  return html;
+}
+function nyOffsetMs(date){
+  // America/New_York ka UTC offset (DST samait) us date par
+  const dtf=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour12:false,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const parts={};dtf.formatToParts(date).forEach(x=>parts[x.type]=x.value);
+  const asUTC=Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour%24,+parts.minute,+parts.second);
+  return asUTC-date.getTime();
+}
+async function loadNewsNasdaq(todayPKT){
+  // Fallback free source: Nasdaq economic calendar (koi key nahi).
+  // date param event-date se ek din aage hota hai, is liye do din mangwa
+  // kar PKT date par filter karte hain. Times ET hain, PKT me badalte hain.
+  const base=new Date(todayPKT+'T12:00:00Z');
+  const rows=[];const seen={};
+  for(const add of [0,1]){
+    const d=new Date(base.getTime()+add*86400000);
+    const ds=d.toISOString().slice(0,10);
+    const txt=await bridgeFetch('https://api.nasdaq.com/api/calendar/economicevents?date='+ds);
+    if(!txt)continue;
+    let j;try{j=JSON.parse(txt);}catch(e){continue;}
+    const evRows=(j&&j.data&&j.data.rows)||[];
+    // param wale din se ek din pehle ke ET events aate hain
+    const etDate=new Date(base.getTime()+(add-1)*86400000).toISOString().slice(0,10);
+    evRows.filter(x=>x.country==='United States').forEach(x=>{
+      const m=String(x.gmt||'').match(/^(\d{1,2}):(\d{2})/);if(!m)return;
+      const wallUTC=Date.UTC(+etDate.slice(0,4),+etDate.slice(5,7)-1,+etDate.slice(8,10),+m[1],+m[2]);
+      const when=new Date(wallUTC-nyOffsetMs(new Date(wallUTC)));
+      if(when.toLocaleDateString('en-CA',{timeZone:'Asia/Karachi'})!==todayPKT)return;
+      const title=String(x.eventName||'').replace(/&nbsp;/g,' ').trim();
+      const key=when.getTime()+'|'+title;if(seen[key])return;seen[key]=1;
+      const clean=v=>String(v||'').replace(/&nbsp;/g,' ').trim();
+      rows.push({d:when,title,impact:/ppi|cpi|payroll|fomc|interest rate|gdp|pce|retail|unemployment/i.test(title)?'High':'Low',
+        forecast:clean(x.consensus),previous:clean(x.previous),actual:clean(x.actual)});
+    });
+  }
+  return rows.sort((a,b)=>a.d-b.d);
+}
+async function loadNews(force){
+ const el=document.getElementById('newsList');if(!el)return;
+ let cached=null;
+ try{cached=JSON.parse(localStorage.getItem('newsCacheV1')||'null');}catch(e){}
+ if(!force&&cached&&cached.html&&(Date.now()-cached.at)<15*60*1000){el.innerHTML=cached.html;document.getElementById('newsFallback').innerHTML='';return;}
+ if(!cached||!cached.html)el.innerHTML='ForexFactory se aaj ki US news load ho rahi hai...';
+ const todayPKT=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Karachi'});
+ try{
+  // faireconomy JSON par CORS header nahi — WebView fetch block hota hai,
+  // is liye native bridge (Java) se lao. Slow net par pehli koshish fail
+  // ho sakti hai, is liye do dafa try, phir Nasdaq fallback.
+  let data=null;
+  for(let i=0;i<2&&!data;i++){
+    const txt=await bridgeFetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json');
+    if(txt){try{const j=JSON.parse(txt);if(Array.isArray(j)&&j.length)data=j;}catch(e){}}
+  }
+  let html=null;
+  if(data){
+    const rows=data.filter(x=>{
+      if(String(x.country||'').toUpperCase()!=='USD')return false;
+      const d=new Date(x.date);if(isNaN(d))return false;
+      return d.toLocaleDateString('en-CA',{timeZone:'Asia/Karachi'})===todayPKT;
+    }).map(x=>({d:new Date(x.date),title:x.title,impact:x.impact,forecast:x.forecast,previous:x.previous,actual:x.actual}))
+      .sort((a,b)=>a.d-b.d);
+    html=newsRowsHtml(rows,todayPKT,'Source: ForexFactory calendar (faireconomy weekly feed), live refresh par update hota hai.');
+  }else{
+    const rows=await loadNewsNasdaq(todayPKT);
+    if(rows.length)html=newsRowsHtml(rows,todayPKT,'Source: Nasdaq economic calendar (ForexFactory feed is waqt nahi aaya, fallback chal raha hai; impact andaza hai).');
+  }
+  if(!html)throw new Error('news empty');
+  newsCache={at:Date.now(),html};el.innerHTML=html;
+  try{localStorage.setItem('newsCacheV1',JSON.stringify({at:Date.now(),html}));}catch(e){}
+  document.getElementById('newsFallback').innerHTML='';
+ }catch(e){
+  if(cached&&cached.html){
+    const when=new Date(cached.at).toLocaleString('en-GB',{timeZone:'Asia/Karachi',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+    el.innerHTML='<div class="small" style="color:#f59e0b">Live news is waqt load nahi hui — neeche aakhri cached news hai ('+esc(when)+' PKT ki). Refresh dabao dobara try ke liye.</div>'+cached.html;
+    document.getElementById('newsFallback').innerHTML='';
+    return;
+  }
+  el.innerHTML='<span class="red">News data live load nahi hua (internet/feed masla).</span> Refresh dabao, ya calendar browser me khol lo:';
+  document.getElementById('newsFallback').innerHTML='<button class="btn" onclick="openCalendarExternal()">ForexFactory Calendar Browser Me Kholo</button><div class="small">App ke andar iframe ForexFactory block karta hai (ERR_BLOCKED_BY_RESPONSE), is liye calendar bahar browser me khulega. Waqt wahan Pakistani time par set karna hoga.</div>';
+ }
+}
+
+function openCalendarExternal(){
+  if(window.AndroidBridge&&AndroidBridge.openUrl)AndroidBridge.openUrl('https://www.forexfactory.com/calendar');
+  else window.open('https://www.forexfactory.com/calendar','_blank');
+}
+
+// ===== News alert: high impact USD news se 5 minute pehle bara countdown =====
+let upcomingNews=[];
+try{upcomingNews=JSON.parse(localStorage.getItem('upcomingNewsV1')||'[]');}catch(e){}
+async function refreshUpcomingNews(){
+  try{
+    const txt=await bridgeFetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json');
+    if(!txt)return;const data=JSON.parse(txt);if(!Array.isArray(data))return;
+    upcomingNews=data.filter(x=>String(x.country||'').toUpperCase()==='USD'&&String(x.impact||'').toLowerCase()==='high')
+      .map(x=>({t:new Date(x.date).getTime(),title:x.title,forecast:x.forecast,previous:x.previous}))
+      .filter(x=>isFinite(x.t)&&x.t>Date.now()-10*60*1000).sort((a,b)=>a.t-b.t);
+    try{localStorage.setItem('upcomingNewsV1',JSON.stringify(upcomingNews));}catch(e){}
+    renderNewsCountdown();
+  }catch(e){}
+}
+function renderNewsCountdown(){
+  const el=document.getElementById('newsCountdown');if(!el)return;
+  const now=Date.now();
+  const nx=(upcomingNews||[]).find(x=>x.t>now-2*60*1000);
+  if(!nx||nx.t-now>10*60*1000){el.style.display='none';return;}
+  const diff=nx.t-now;
+  const mins=Math.floor(Math.abs(diff)/60000),secs=Math.floor(Math.abs(diff)%60000/1000);
+  const when=new Date(nx.t).toLocaleTimeString('en-GB',{timeZone:'Asia/Karachi',hour:'2-digit',minute:'2-digit'});
+  el.style.display='block';
+  el.innerHTML='<div style="font-size:26px">🔴 NEWS ALERT — '+(diff>0?mins+' minute '+secs+' second reh gaye':'news aa gayi hai')+'</div>'
+    +'<div style="font-size:18px;margin-top:4px">High impact USD news: '+esc(nx.title)+' ('+when+' PKT)</div>'
+    +'<div style="font-size:17px;margin-top:4px">⛔ Is par trade mat karo — spread/slippage barh sakta hai. News ke baad structure confirm karke hi setup dekho.</div>';
+  // Notification: APK me background service bhejti hai (app band ho tab bhi);
+  // browser/website par yahan se ek dafa.
+  if(diff>0&&diff<=5*60*1000&&!(window.AndroidBridge)){
+    const key='newsNotified_'+nx.t+'_'+nx.title;
+    try{
+      if(!localStorage.getItem(key)){
+        localStorage.setItem(key,'1');
+        if(window.Notification&&Notification.permission==='granted')
+          new Notification('SBT Umair - NEWS ALERT',{body:Math.max(1,Math.round(diff/60000))+' minute reh gaye: '+nx.title+' — is par trade mat karo.'});
+      }
+    }catch(e){}
+  }
+}
+setInterval(renderNewsCountdown,1000);
+setInterval(()=>{if(!document.hidden)refreshUpcomingNews();},10*60*1000);
+setTimeout(refreshUpcomingNews,2500);renderNewsCountdown();
+
+// ===== Chat tab: jawab sirf lectures + live analysis se (chat.js) =====
+let chatInitDone=false;
+function chatBubble(who,text){
+  const log=document.getElementById('chatLog');if(!log)return;
+  const d=document.createElement('div');
+  d.style.cssText='margin:8px 0;padding:10px;border-radius:12px;white-space:pre-wrap;line-height:1.55;font-size:14px;'+(who==='me'?'background:#713f12;margin-left:32px':'background:#1f2937;margin-right:32px');
+  d.textContent=(who==='me'?'Tum: ':'SBT: ')+text;log.appendChild(d);log.scrollTop=log.scrollHeight;
+}
+function initChat(){
+  if(chatInitDone)return;chatInitDone=true;
+  const quick=['M30 par bias shift hua hai ya abhi bearish hai?','H1 ka bias kya hai wajah ke saath?','Active trades konsi chal rahi hain?','H4 par kya ban raha hai?','Model 7B kya hai?','Fundamentals se ab kya expect hai?'];
+  document.getElementById('chatQuick').innerHTML=quick.map(q=>'<button onclick="askChat(this.textContent)">'+esc(q)+'</button>').join('');
+  chatBubble('sbt','Assalam o alaikum Umair. Main sirf Hamza SBT Lectures 1-33 aur app ke live analysis se jawab deta hun. Kisi timeframe ka bias, active/forming setups, koi model ya rule poochho.');
+  scanAllActive();loadAutoFundamentals(false); // har TF analysis + fundamentals chat ke liye tayyar
+}
+function askChat(q){document.getElementById('chatInput').value=q;sendChat();}
+function sendChat(){
+  const inp=document.getElementById('chatInput');const q=(inp.value||'').trim();if(!q)return;
+  inp.value='';chatBubble('me',q);
+  const analyses=Object.assign({},allTfAnalysis);
+  if(analysis)analyses[curTF]=analysis;
+  let htfText='';
+  try{const notes=(levelInfo&&levelInfo.notes)||[];if(notes.length)htfText=notes.map(n=>typeof n==='string'?n:((n.title?n.title+': ':'')+(n.range?n.range+' ':'')+(n.note||''))).join('\n');}catch(e){}
+  let ans;
+  try{ans=SBTChat.answerChat(q,{symbol:curSymbol[0],price:spot,tf:curTF,analyses:analyses,fundText:chatFundText,htfText:htfText});}
+  catch(e){ans='Jawab banane me masla aaya — dobara try karo.';}
+  chatBubble('sbt',ans);
+  if(!Object.keys(allTfAnalysis).length)scanAllActive();
+}
+const LEARN=[
+['Model 1 (Lecture 8)','BoS lazmi. Buy: zone "2" par, lowest bearish close ki opening se lowest wick tak. Market zone test kare, testing candle zone ke neeche body close na kare, next candle opening par buy, pehla target "3". Sell ulta.'],
+['Model 2 (Lecture 8)','BoS lazmi, BoS se pehle kam az kam ek bearish candle Mitigation Block ko overlap kare (buy case). Market MB test kare, testing candle MB ke neeche close na kare, next candle buy, target "3".'],
+['Model 3 (Lecture 9)','BoS ho, FVG Mitigation Block ko overlap kare, market MB test kare, testing candle MB ke neeche close na kare, next candle buy, target "3". FVG pehle mitigate ho jaye to model khatam (Lecture 12).'],
+['Model 4 (Lecture 11)','BoS, "2" par CISD/Order Block, sirf last/lowest candle ki opening se low tak mark. Test par close neeche na ho, next candle buy, target "3".'],
+['Model 5 (Lecture 11)','BoS, OB BoS se pehle bana ho aur MB ko overlap/touch kare. MB test lazmi, OB test lazmi nahi. Next candle buy, target "3".'],
+['Model 6 / Reversal (Lecture 11)','Weekly/Daily unmitigated OB mark karo. Market wahan pahunche to H1 par usi direction me MSS ka wait, phir H1 SBT models. 4 H1 candles zone ke paar close hon to OB ignore.'],
+['Model 7A/7B (Lecture 17 + 26)','Inducement level "2" par. 7A: MB ke neeche buy candle close, support sweep, "2" test, next candle buy, target "3". 7B: independent support (SnD/OB/two-candle, FVG nahi) MB ko touch na kare, sweep + test, buy. Lecture 26: ek inducement ban jaye to jab tak us ka sweep nahi hota nayi inducement count nahi hogi (khaas tor par 7A/8A); FVG ko IDM nahi le sakte.'],
+['Model 8A/8B (Lecture 17 + 26)','Model 7 jaisa lekin inducement level "1"/Mitigation Block par. 8B me FVG/SnD/OB allowed hai (Lecture 17 registry) — Lecture 26 ka general FVG-IDM rule 8B ko specifically supersede nahi karta, is liye ye exception preserve hai; baqi har jagah FVG IDM nahi hai.'],
+['Model 9 (Lecture 17)','Turtle Soup level "2" par: inducement na ho, market "2" ke neeche next unmitigated PD array tak sweep kare, sweeping candle "2" ke neeche close na kare, next candle buy, target "3". Neeche unmitigated PD array na ho to trade nahi.'],
+['Model 10 (Lecture 17)','Wahi sweep level "1"/MB par. Sweeping candle neeche close ho jaye to reclaim (wapas zone ke andar/upar close) ka wait, phir next candle buy, target "3".'],
+['5 No-Trade Conditions (Lecture 16)','1) PD array pehle mitigate ho chuka 2) Bi-structural levels 3) Koi PD array nahi 4) Target "3" lag chuka 5) Raste me unmitigated OB/SnD — foran breakeven, re-entry nahi.'],
+['Trade Management (Lecture 25 + 26 + 27)','SL: nearest PD array (mitigated/unmitigated) ke paar; PD array na ho/bohat door ho to one degree lower timeframe, wahan bhi na mile to ek step mazeed down (Lecture 27). Risk maximum 0.5%–2%. RR kam az kam 1:2 lazmi. Breakeven: target "3" hit, ya raste me demand/supply candle tap hotay hi usi candle par breakeven; inducement candle supply/demand bhi hoti hai, wahan breakeven lazmi (Lecture 26).'],
+['Lecture 26 — Q&A Clarifications','Inducement sequencing: pehli inducement ka sweep lazmi, us se pehle nayi count nahi. Doji jahan bhi aaye wick-to-wick, QML ke liye bhi. FVG IDM nahi (8B exception upar dekho). Mini minor directional me nahi lena, weak hai; sirf minor directional tak. Daily support kar raha ho to H1 model na bane par M15/M30 trade le sakte ho, daily support na kare to nahi.'],
+['Lecture 27 — Trading Styles','Scalping: H1/H4 align ho to M1/M3/M5, usi TF ka "3" target close, baar baar; win rate at least 55% chahiye (teacher ka number), teacher recommend nahi karta. Intraday (recommended): H1/H4 model par M5/M15/M30 ek setup, pehla target H1 "3", agla fib 141–161, minimum 1:2 close. Swing: "3" par partial + breakeven, hold till H1 MSS. Positional: Daily/Weekly level, target Daily/Weekly "3" phir fib. Hybrid: sab mila kar, recommended bilkul nahi. Exact partial % subjective hai. Directional 1-2 bane to "2" area par M30/M15 setup le sakte ho.'],
+['Lecture 28 — MSS + Advance New Method','MSS ke baad wohi purane rules as-is teen areas (Breaker/QML/Double) par: PD array hai ya nahi, nahi to inducement/turtle soup, testing candle paar close na kare, next candle opening entry, pehla target "3". MSS par hamesha half risk (normally 1% ho to 0.5%). Advance New Method: market "3" target laga kar return ho to testing ke waqt bani lowest/highest SnD mark karo; unmitigated ho aur testing candle paar close na kare to next candle opening entry, mitigated ho to IDM/sweep wait, paar close ho to Model 7/8 dekho.'],
+['Lecture 29 — Between 1-2 / H2 / Valid-Invalid','Market MB se paar aa jaye lekin 1-2 ke darmiyan ho aur lower timeframe me proper 1-2-3/SBT model/main level para ho, testing candle zone ke paar close na kare to wahin se trade — ye B-category hai, risk aadha (1% ki jagah 0.5%). Dobara MB ke sahi side close ho to asal setup active. H2 sirf H4 aligned ho tab, entry M5/M15, raste me H1 opposite level par breakeven. Pehli dafa demand/supply/OB test karne ke nateejay me bani zone entry ke liye invalid, breakeven ke liye valid; aisi invalid zone 2 par ho to direct trade nahi, inducement/turtle soup ya MSS wait.'],
+['Lecture 30-32 — Fundamentals (Information, Signal Nahi)','Economic Health teen sectors: Growth (GDP, PMI, Retail Sales, Consumer Confidence), Labour (NFP, Unemployment, Jobless Claims, ADP, JOLTS), Inflation (CPI, PPI, PCE). Scoring: positive +1, negative -1, neutral 0, multiple factors jod kar judge karo — ek news par direction sab se bari ghalti hai. Risk On/Off: VIX 20 se upar fear/Risk Off, 20 se neeche confidence/Risk On. Inflation target 2%: upar hawkish/QT rates barhao currency strong gold/stocks down; neeche dovish/QE money inject dollar weak gold/stocks bullish. Bond yield = coupon/value, price barhe yield kam, price gire yield barhe. Fundamentals tab me scoring tool hai.'],
+['Lecture 33 — COT / Momentum / Trade Plan','COT sirf information hai, signal nahi: CFTC public free data, Tuesday ka data Friday release (lag), focus Non-Commercial net position (buy minus sell), smart money hamesha sahi nahi, method ke against ho to ignore. Momentum exhaustion: three drive/deep corrections warning hai lekin win ratio kam, har jagah reversal mat dhoondo, main method par raho. Trade plan: entry no exceptions, SL/TP pehle defined, risk 1-2% fix, maximum daily loss 3%, journal + weekend review, drawdown 10-15% par risk aadha jab tak breakeven.'],
+['Lectures 1-33 — Scope','App ke rules Lectures 1-33 registry se hain, course mukammal hai. Fundamentals/COT information hain, signal nahi. Teacher ke accuracy/profit daaway guarantee nahi hain.'],
+['Fibonacci (Lecture 19-21)','Pehla target "3", phir fib 141–161% safe target, 200% extended. Retracement shallow 23–38% (continuation), deep 50–61.8% (reversal). Overextended wave: dono fib levels structure se door hon to fib zone me PD array + chhota timeframe model.'],
+['MTA / Directional (Lecture 13-15, 24)','Marking Weekly/Daily se, current structure H4/H1, H1 primary. HTF ke khilaf chhota timeframe ignore. Directional structure se impulse follow karo, MSS par external direction bias rakho.']];
+document.getElementById('learning').innerHTML=LEARN.map(l=>`<details><summary>${l[0]}</summary><div class="small">${l[1]}</div></details>`).join('');
+document.getElementById('fxUser').value=localStorage.getItem('fxUser')||'';
+renderJournal();renderTradingStyles();initFeedStatus();renderSymbols();setTF('H1');loadSpot();fxcmLogin(true);
+setInterval(()=>{if(!document.hidden)tick();},3000);
+setInterval(()=>{if(!document.hidden)loadCandles(false);},45000);
+setInterval(()=>{if(document.hidden)return;if(curTab==='fund')loadAutoFundamentals(true);if(curTab==='news')loadNews(true);},15*60*1000); // fundamentals/news khud update, haath se refresh lazmi nahi // cache-aware refresh; candle band hotay hi cacheStale fresh data layega, levels auto shift
+</script></body></html>

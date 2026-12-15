@@ -1,0 +1,63 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": true,
+  "headers": [
+    {
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        }
+      ],
+      "source": "/(.*)"
+    },
+    {
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=300"
+        }
+      ],
+      "source": "/engine.js"
+    },
+    {
+      "source": "/chat.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=300"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "destination": "https://query1.finance.yahoo.com/:path*",
+      "source": "/proxy/yahoo/:path*"
+    },
+    {
+      "destination": "https://fred.stlouisfed.org/:path*",
+      "source": "/proxy/fred/:path*"
+    },
+    {
+      "destination": "https://nfs.faireconomy.media/:path*",
+      "source": "/proxy/ff/:path*"
+    },
+    {
+      "destination": "https://api.nasdaq.com/:path*",
+      "source": "/proxy/nasdaq/:path*"
+    },
+    {
+      "destination": "https://publicreporting.cftc.gov/:path*",
+      "source": "/proxy/cftc/:path*"
+    },
+    {
+      "destination": "https://www.okx.com/:path*",
+      "source": "/proxy/okx/:path*"
+    }
+  ]
+}
