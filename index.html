@@ -348,7 +348,7 @@ async function fetchCandlesFor(tf,feed,force,ttlSec){
   let result=null;
   if(feed==='exness'){
     const tfMap={M5:'M5',M15:'M15',M30:'M30',H1:'H1',H2:'H2',H4:'H4',D1:'D1',W1:'W1'};
-    const rr=await fetch('/api/exness?tf='+(tfMap[tf]||'H1')+'&symbol=XAUUSD');
+    let rr=null,lastErr=null;for(let att=0;att<4;att++){try{rr=await fetch('/api/exness?tf='+(tfMap[tf]||'H1')+'&symbol=XAUUSD');if(rr.ok)break;}catch(e){lastErr=e;}await new Promise(r=>setTimeout(r,1500*(att+1)));}if(!rr||!rr.ok)throw lastErr||new Error('exness');
     const jj=await rr.json();
     const arr=jj.candles||jj.data||jj;
     const cs=arr.map(c=>({t:Math.floor(new Date(c.time).getTime()/1000),o:c.open,h:c.high,l:c.low,c:c.close,v:c.volume||0}));
@@ -1008,7 +1008,7 @@ function setupCard(s){
     +'<div style="margin-top:6px"><b>'+esc(s.model)+'</b> <span class="sub">Lecture '+esc(s.lecture)+'</span></div>'
     +'<div class="small" style="margin-top:4px">'+esc(shortBase(s,tf))+'</div>';
   if(s.status==='FORMING'){
-    html+='<div class="small" style="margin-top:6px"><b>Baqi condition:</b> '+esc(shortText(s.completion,150))+'</div>';
+    html+='<div class="small" style="margin-top:6px;border:1px solid #f59e0b;border-radius:8px;padding:8px"><b>FORMING kab complete hogi:</b> '+esc(s.completion||'Zone test ka wait hai')+'<br><b>Abhi trade nahi leni</b> — pehle ye condition poori hogi, phir ACTIVE hoga.</div>';
   }else if(s.status==='BLOCKED'){
     html+='<div class="small" style="margin-top:6px"><b class="red">Ruka hua kyun hai:</b> '+esc(shortText(s.completion,150))+'<br><b>Trade nahi leni</b> — Entry/SL/TP nahi diya gaya.</div>';
   }else if(s.status==='CLOSED'){
@@ -1249,7 +1249,7 @@ async function loadHTF(seq,tf,feed,mainBasis){
     // TwelveData budget guard
     if(feed==='exness'){
     const tfMap={M5:'M5',M15:'M15',M30:'M30',H1:'H1',H2:'H2',H4:'H4',D1:'D1',W1:'W1'};
-    const rr=await fetch('/api/exness?tf='+(tfMap[tf]||'H1')+'&symbol=XAUUSD');
+    let rr=null,lastErr=null;for(let att=0;att<4;att++){try{rr=await fetch('/api/exness?tf='+(tfMap[tf]||'H1')+'&symbol=XAUUSD');if(rr.ok)break;}catch(e){lastErr=e;}await new Promise(r=>setTimeout(r,1500*(att+1)));}if(!rr||!rr.ok)throw lastErr||new Error('exness');
     const jj=await rr.json();
     const arr=jj.candles||jj.data||jj;
     const cs=arr.map(c=>({t:Math.floor(new Date(c.time).getTime()/1000),o:c.open,h:c.high,l:c.low,c:c.close,v:c.volume||0}));
