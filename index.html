@@ -24,7 +24,7 @@ input,select,textarea{width:100%;padding:10px;margin:5px 0;border-radius:8px;bor
 .invalid{background:#374151;color:#d1d5db}details{margin-bottom:8px}summary{cursor:pointer;font-weight:600;padding:8px 0}
 </style><script>
 (function(){var orig=window.fetch;var map={yahoo:'https://query1.finance.yahoo.com/',fred:'https://fred.stlouisfed.org/',ff:'https://nfs.faireconomy.media/',nasdaq:'https://api.nasdaq.com/',cftc:'https://publicreporting.cftc.gov/',okx:'https://www.okx.com/'};
-window.fetch=function(url,opts){try{var u=typeof url==='string'?url:url.url;var m=u.match(/\/proxy\/(yahoo|fred|ff|nasdaq|cftc|okx)\/(.*)/);if(m){var direct=map[m[1]]+m[2];return orig(direct,opts).then(function(r){if(r.ok)return r;throw new Error('direct '+r.status)}).catch(function(){return orig('https://corsproxy.io/?url='+encodeURIComponent(direct),opts)});}}catch(e){}return orig(url,opts);};})();
+window.fetch=function(url,opts){try{var u=typeof url==='string'?url:url.url;var m=u.match(/\/proxy\/(yahoo|fred|ff|nasdaq|cftc|okx)\/(.*)/);if(m){var direct=map[m[1]]+m[2];return orig(direct,opts).then(function(r){if(r.ok)return r;throw new Error('direct '+r.status)}).catch(function(){return orig('https://corsproxy.io/?url='+encodeURIComponent(direct),opts).then(function(r){if(r.ok)return r;throw 0}).catch(function(){return orig('https://api.allorigins.win/raw?url='+encodeURIComponent(direct),opts)})});}}catch(e){}return orig(url,opts);};})();
 </script>
 </head><body>
 <header><div><h1>SBT Umair</h1><div class="sub">Hamza SBT — Lectures 1-33 rules as-is</div></div>
