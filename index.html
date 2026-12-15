@@ -549,7 +549,7 @@ function renderHtfInfo(){
   }
   el.innerHTML=html;
 }
-function renderStructureSummary(){
+function renderStructureSummary(){try{scanAllActive();}catch(e){}
   const el=document.getElementById('structureInfo');if(!el||!analysis)return;
   const a=analysis;
   let html='<b>Structure Summary ('+curTF+'):</b> <span class="'+(a.dir===1?'buy':'sell')+'">'+(a.dir===1?'Bullish':'Bearish')+'</span> · phase '+esc(a.phase)
