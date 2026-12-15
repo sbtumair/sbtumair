@@ -175,7 +175,7 @@ let curTF='H1',candles=[],analysis=null,spot=null,htfZones=[],htfRespect=[],leve
 let viewCount=45,viewOffset=0; // viewOffset = kitni candles peeche (0 = live)
 // Extra marking toggles — default sab OFF, chart bilkul clean (sirf candles, 1-2-3, MB, Area of 2, ACTIVE Entry/SL/TP, LIVE)
 let showMark={pd:false,events:false,idm:false,htf:false,fib:false,waves:true};
-try{let saved=JSON.parse(localStorage.getItem('showMark')||'null');if(saved)Object.keys(showMark).forEach(k=>showMark[k]=!!saved[k]);}catch(e){}
+try{let saved=JSON.parse(localStorage.getItem('showMark')||'null');if(saved)Object.keys(showMark).forEach(k=>showMark[k]=!!saved[k]);showMark.waves=true;showMark.events=true;}catch(e){}
 const MARKTOGGLES=[['pd','PD Arrays / FVG / OB'],['events','BoS / MSS'],['idm','IDM / QML / Breaker'],['htf','HTF Zones'],['fib','Fibonacci'],['waves','Five Waves 1-2-3-4-5']];
 function renderMarkToggles(){let el=document.getElementById('markToggles');if(!el)return;
 el.innerHTML=MARKTOGGLES.map(t=>`<button data-mark="${t[0]}" class="${showMark[t[0]]?'on':''}" onclick="toggleMark('${t[0]}')">${showMark[t[0]]?'✓ ':''}${t[1]}</button>`).join('');}
