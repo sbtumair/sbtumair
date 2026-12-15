@@ -566,6 +566,8 @@ function renderStructureSummary(){
     +(a.overextended?' · <b>OverExtended Wave</b> (Lecture 20)':'')
     +'<br>Fib target 141–161%: '+(a.fibTargets?fmt(Math.min(a.fibTargets.low,a.fibTargets.high))+'–'+fmt(Math.max(a.fibTargets.low,a.fibTargets.high)):'—')
     +' · 200%: '+fmt(a.fibTargets&&a.fibTargets.ext200);
+  // HTF bias plan: H1 bearish + chhota TF bullish MSS = sell wapas pakdo
+  (function(){let h1=curTF==='H1'?a:allTfAnalysis['H1'];if(!h1)return;let h1dir=h1.dir;['M15','M30','M5'].forEach(function(tf){let x=tf===curTF?a:allTfAnalysis[tf];if(x&&x.dir!==h1dir){html+='<br><b class="red">PLAN:</b> H1 '+(h1dir===1?'Bullish':'Bearish')+' hai, '+tf+' abhi '+(x.dir===1?'Bullish':'Bearish')+' hai — ye retracement hai. '+tf+' par '+(h1dir===1?'bullish':'bearish')+' MSS (2 candle close ya five waves A-B-C-D-E complete) hote hi '+(h1dir===1?'BUY':'SELL')+' setup model ke hisab se pakdenge, pehle nahi (Lecture 5/13/14).';}});})();
   if(a.mssZones&&a.mssZones.length)html+='<br>MSS levels: '+a.mssZones.map(z=>esc(z.label)+' '+fmt(z.bottom)+'–'+fmt(z.top)).join(' · ');
   if(a.inducements&&a.inducements.length)html+='<br>Inducement: '+a.inducements.map(z=>esc(z.label)+' '+fmt(z.bottom)+'–'+fmt(z.top)).join(' · ');
   html+='<br><br><b>Lecture 16 Conditions ('+curTF+'):</b>';
@@ -716,6 +718,8 @@ if(showMark.waves&&a.fiveWaves&&(a.fiveWaves.points&&a.fiveWaves.points.length||
     addLabel(fw.complete?'Five Waves 1-2-3-4-5 COMPLETE — MSS (Lecture 5)':'Five Waves: '+fw.legs+' confirm, '+(fw.legs+1)+'wi ban rahi (Lecture 5)',20,'#e9d5ff',8);
   }
 }
+// Internal/main swing points par wazeh label: 1(i)-2(i)-3(i) ya 1-2-3
+[[a.p1,intActive?'1(i)':'1'],[a.p2,intActive?'2(i)':'2'],[a.p3,intActive?'3(i)':'3']].forEach(function(pr){let pt=pr[0];if(!pt||pt.idx==null)return;let px=(pt.idx-off)*bw+bw/2;if(px<0||px>candleW)return;let py=Y(pt.price);x.fillStyle='#fbbf24';x.beginPath();x.arc(px,py,5,0,Math.PI*2);x.fill();addLabel(pr[1]+' '+pt.price.toFixed(2),py-12,'#fde68a',px-16);});
 labels.sort((p,q)=>p.y-q.y);
 for(let i=1;i<labels.length;i++){if(labels[i].y-labels[i-1].y<16)labels[i].y=labels[i-1].y+16;}
 for(let i=labels.length-2;i>=0;i--){if(labels[i+1].y-labels[i].y<16)labels[i].y=labels[i+1].y-16;}
