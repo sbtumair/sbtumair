@@ -232,8 +232,8 @@ function setSymbol(code){let f=SYMBOLS.find(x=>x[0]===code);if(!f)return;curSymb
  try{localStorage.setItem('curSymbol',code);}catch(e){}
  viewOffset=0;htfZones=[];htfRespect=[];allActiveTrades=[];allClosedTrades=[];allFormingTrades=[];allTfAnalysis={};allTfSummary={};watchByTf={};allActiveScanKey='';spot=null;candles=[];analysis=null;renderSymbols();loadCandles(false);tick();}
 
-let curFeed=localStorage.getItem('curFeed')||'okx'; // website default: OKX Gold, baghair key
-const FEEDS=[['twelvedata','TwelveData'],['okx','OKX Gold'],['yahoo','Yahoo GC=F'],['fxcm','FXCM'],['oanda','OANDA']];
+let curFeed=localStorage.getItem('curFeed')||'exness'; // website default: OKX Gold, baghair key
+const FEEDS=[['exness','Exness'],['twelvedata','TwelveData'],['okx','OKX Gold'],['yahoo','Yahoo GC=F'],['fxcm','FXCM'],['oanda','OANDA']];
 function secGet(n){try{return window.AndroidBridge?AndroidBridge.getSecret(n):(localStorage.getItem('sec_'+n)||'');}catch(e){return '';}}
 function secSet(n,v){try{if(window.AndroidBridge)AndroidBridge.saveSecret(n,v);else localStorage.setItem('sec_'+n,v);}catch(e){}}
 function secClear(n){try{if(window.AndroidBridge)AndroidBridge.clearSecret(n);localStorage.removeItem('sec_'+n);}catch(e){}}
@@ -346,7 +346,14 @@ async function fetchCandlesFor(tf,feed,force,ttlSec){
   const cached=feedCache[key];
   if(!force&&cached&&(Date.now()-cached.at)<(ttlSec||25)*1000&&!cacheStale(cached.cs,tf))return cached;
   let result=null;
-  if(feed==='twelvedata'){
+  if(feed==='exness'){
+    const tfMap={M5:'M5',M15:'M15',M30:'M30',H1:'H1',H2:'H2',H4:'H4',D1:'D1',W1:'W1'};
+    const rr=await fetch('/api/exness?tf='+(tfMap[tf]||'H1')+'&symbol=XAUUSD');
+    const jj=await rr.json();
+    const arr=jj.candles||jj.data||jj;
+    const cs=arr.map(c=>({t:Math.floor(new Date(c.time).getTime()/1000),o:c.open,h:c.high,l:c.low,c:c.close,v:c.volume||0}));
+    result={cs,source:'Exness XAUUSD (demo account feed)',fallback:false,basis:'exness-XAUUSD'};
+  }else if(feed==='twelvedata'){
     try{const cs=await fetchTwelveData(tf,force);
       result={cs,source:'TwelveData '+curSymbol[0]+' ('+curSymbol[2]+')',fallback:false,basis:'twelvedata-'+curSymbol[0]};}
     catch(e){const cs=await fetchFallback(tf);
@@ -1236,7 +1243,14 @@ async function loadHTF(seq,tf,feed,mainBasis){
     if(seq!==loadSeq)return;
     if(htf===tf)continue;
     // TwelveData budget guard
-    if(feed==='twelvedata'){
+    if(feed==='exness'){
+    const tfMap={M5:'M5',M15:'M15',M30:'M30',H1:'H1',H2:'H2',H4:'H4',D1:'D1',W1:'W1'};
+    const rr=await fetch('/api/exness?tf='+(tfMap[tf]||'H1')+'&symbol=XAUUSD');
+    const jj=await rr.json();
+    const arr=jj.candles||jj.data||jj;
+    const cs=arr.map(c=>({t:Math.floor(new Date(c.time).getTime()/1000),o:c.open,h:c.high,l:c.low,c:c.close,v:c.volume||0}));
+    result={cs,source:'Exness XAUUSD (demo account feed)',fallback:false,basis:'exness-XAUUSD'};
+  }else if(feed==='twelvedata'){
       const cached=feedCache[feed+'|'+curSymbol[0]+'|'+htf]||tdCache[curSymbol[0]+'|'+htf];
       if(!cached&&tdCreditsToday()>=750)continue;
       const recent=tdFetchTimes.filter(t=>Date.now()-t<60000).length;
