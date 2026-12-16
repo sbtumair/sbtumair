@@ -169,7 +169,7 @@ Trade khatam honay par bhi notification aur History record bane ga. High impact 
 <div class="small" style="text-align:center;padding:4px 8px 14px">Educational tool hai — profit ki guarantee nahi, trade ka faisla tumhara apna hai. Rules SBT Lectures 1-33 se hain.</div>
 </main>
 <script src="engine.js"></script>
-<script src="chat.js?v=20261216-expert7"></script>
+<script src="chat.js?v=20261216-expert8"></script>
 <script>
 // ===== Web (Vercel) proxy + browser notifications =====
 // Browser me kuch free sources (Yahoo/FRED/faireconomy/Nasdaq/CFTC/OKX) CORS
@@ -1203,7 +1203,7 @@ function setupCard(s){
   return html+'</div>';
 }
 // ===== Trades: ACTIVE har timeframe se, FORMING sirf selected TF =====
-let allActiveTrades=[],allClosedTrades=[],allFormingTrades=[],allActiveScanAt=0,allActiveScanning=false,allActiveScanKey='',allTfSummary={},allTfAnalysis={},chatFundText='';
+let allActiveTrades=[],allClosedTrades=[],allFormingTrades=[],allActiveScanAt=0,allActiveScanning=false,allActiveScanKey='',allTfSummary={},allTfAnalysis={},chatFundText='',chatLastNews=null;
 const TRADE_TFS=['M5','M15','M30','H1','H2','H4','D1','W1'];
 async function scanAllActive(){
   const key=curFeed+'|'+curSymbol[0];
@@ -1605,10 +1605,15 @@ function renderServerFundamentals(d,out){
       html+=esc(f.label)+': '+(Math.abs(f.value)>=1000?fmt(f.value):f.value.toFixed(2))+' '+esc(f.unit)+' ('+esc(f.date||'')+') → '+(f.score>0?'+1':f.score<0?'-1':'0')+'<br>';}
     else html+=esc(f.label)+': '+esc(f.error||'data nahi aaya')+'<br>';});
   html+='<b>Total score: '+(score>0?'+':'')+score+' ('+filled+'/9 rows bhari'+(filled<9?', score adhoora hai':'')+')</b><br>';
-  // News surprise
+  // Pichli news surprise: actual vs forecast (Nasdaq calendar, server se).
+  // ForexFactory feed me actual hota hi nahi, is liye pehle ye khali rehta tha.
   let newsScore=0;const newsLines=[];
-  (d.news||[]).filter(e=>e.actual&&e.forecast).slice(-8).forEach(e=>{const a=parseFloat(String(e.actual).replace(/[^0-9.\-]/g,'')),f=parseFloat(String(e.forecast).replace(/[^0-9.\-]/g,''));if(!isFinite(a)||!isFinite(f))return;let pts=a>f?1:a<f?-1:0;if(/unemployment|claims/i.test(e.title))pts=-pts;newsScore+=pts;newsLines.push(e.title+': actual '+e.actual+' vs forecast '+e.forecast+' → '+(pts>0?'+1':pts<0?'-1':'0'));});
-  if(newsLines.length)html+='<b>Is haftay news surprise score: '+(newsScore>0?'+':'')+newsScore+'</b><br>'+newsLines.map(esc).join('<br>')+'<br>';
+  chatLastNews=d.lastNews||null;
+  ((d.lastNews&&d.lastNews.events)||[]).forEach(e=>{newsScore+=e.pts||0;
+    const when=e.t?new Date(e.t).toLocaleString('en-GB',{timeZone:'Asia/Karachi',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})+' PKT — ':'';
+    newsLines.push(when+e.title+': actual '+e.actual+' vs forecast '+e.forecast+' → '+(e.pts>0?'+1':e.pts<0?'-1':'0')+(e.effect?' — '+e.effect:''));});
+  if(newsLines.length)html+='<b>Pichli high-impact USD news ka result — surprise score: '+(newsScore>0?'+':'')+newsScore+'</b> (Lecture 31, source: Nasdaq calendar)<br>'+newsLines.map(esc).join('<br>')+'<br>';
+  else html+='<b>Pichli news ka result:</b> abhi load nahi hua — auto dobara try hoga<br>';
 
   // Currency Strength Meter — server khud calculate karta hai (28 crosses)
   const st=d.strength;
@@ -1647,12 +1652,12 @@ function renderServerFundamentals(d,out){
   if(fundFields.infl)document.getElementById('inflVal').value=fundFields.infl;
   if(cot){document.getElementById('cotLong').value=cot.long;document.getElementById('cotShort').value=cot.short;if(cot.prevNet!=null)document.getElementById('cotPrev').value=cot.prevNet;calcCot();}
   calcFundamentals();calcVix();calcInflation();}catch(e){}
-  try{localStorage.setItem('autoFund',JSON.stringify({t:Date.now(),html,fields:fundFields}));}catch(e){}
+  try{localStorage.setItem('autoFund',JSON.stringify({t:Date.now(),html,fields:fundFields,lastNews:chatLastNews}));}catch(e){}
 }
 
 async function loadAutoFundamentals(force){
   const out=document.getElementById('autoFundOut');if(!out)return;
-  try{const cache=JSON.parse(localStorage.getItem('autoFund')||'null');if(!force&&cache&&cache.fields&&Date.now()-cache.t<3600000){out.innerHTML=cache.html;chatFundText=cache.html.replace(/<br\s*\/?>/g,'\n').replace(/<[^>]+>/g,'');applyFundFields(cache.fields);return;}}catch(e){}
+  try{const cache=JSON.parse(localStorage.getItem('autoFund')||'null');if(!force&&cache&&cache.fields&&Date.now()-cache.t<3600000){out.innerHTML=cache.html;chatFundText=cache.html.replace(/<br\s*\/?>/g,'\n').replace(/<[^>]+>/g,'');chatLastNews=cache.lastNews||null;applyFundFields(cache.fields);return;}}catch(e){}
   out.innerHTML='Live data aa raha hai…';
   // Space jaisa server-side data pehle (cached, tez); fail ho to neeche purana client tareeqa
   try{
@@ -1735,7 +1740,7 @@ if(cot){document.getElementById('cotLong').value=cot.long;document.getElementByI
   html+=esc(parts.join('; '))+'.<br>Sir ka usool: direction Technical + COT + Risk + Economic Health ke combination se, ek cheez par trade nahi (Lecture 30). Apna structure/model pehle, ye sirf background hai.</div>';
   html+='<div style="margin-top:6px">Sources (free, koi key nahi): Yahoo Finance (VIX/US10Y/DXY), CFTC public COT, OKX Open Interest, FRED economic data, ForexFactory news. Update: '+new Date().toLocaleString('en-GB',{timeZone:'Asia/Karachi'})+' PKT. Manual inputs neeche backup ke tor par hain, auto values bhar di gayi hain.</div>';
   out.innerHTML=html;chatFundText=html.replace(/<br\s*\/?>/g,'\n').replace(/<[^>]+>/g,'');
-  try{localStorage.setItem('autoFund',JSON.stringify({t:Date.now(),html,fields:fundFields}));}catch(e){}
+  try{localStorage.setItem('autoFund',JSON.stringify({t:Date.now(),html,fields:fundFields,lastNews:chatLastNews}));}catch(e){}
 }
 
 function calc(){let acc=+document.getElementById('acc').value,risk=+document.getElementById('risk').value;
@@ -2015,7 +2020,7 @@ function sendChat(){
   let htfText='';
   try{const notes=(levelInfo&&levelInfo.notes)||[];if(notes.length)htfText=notes.map(n=>typeof n==='string'?n:((n.title?n.title+': ':'')+(n.range?n.range+' ':'')+(n.note||''))).join('\n');}catch(e){}
   let ans;
-  try{ans=SBTChat.answerChat(q,{symbol:curSymbol[0],price:spot,tf:curTF,analyses:analyses,fundText:chatFundText,htfText:htfText,news:upcomingNews,setAlert:setChatAlert});}
+  try{ans=SBTChat.answerChat(q,{symbol:curSymbol[0],price:spot,tf:curTF,analyses:analyses,fundText:chatFundText,htfText:htfText,news:upcomingNews,lastNews:chatLastNews,setAlert:setChatAlert});}
   catch(e){ans='Jawab banane me masla aaya — dobara try karo.';}
   chatBubble('sbt',ans);
   if(!Object.keys(allTfAnalysis).length)scanAllActive();

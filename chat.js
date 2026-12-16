@@ -164,6 +164,11 @@ function expertAdvice(tf,a,ctx,askedDir,en){
  if(failed.length)why.push((en?"Lecture 16 no-trade condition(s) active: ":"Lecture 16 ki no-trade condition lagi hai: ")+failed.map(c=>c.label).join("; ")+(en?" — no direct Model 1–5 trade, wait for inducement/sweep (Lecture 17).":" — direct Model 1–5 trade nahi, inducement/sweep ka wait karo (Lecture 17)."));
  if(!newsLine)newsLine=en?"No high-impact USD news in the next 2 hours (jo calendar load hai us ke hisab se).":"Aglay 2 ghantay me koi high-impact USD news nahi hai (jo calendar load hai us ke hisab se).";
  if(newsLine)why.push(newsLine);
+ const lnCtx=lastNewsEvents(ctx);
+ if(lnCtx&&lnCtx.events.length){
+   const e0=lnCtx.events[0];
+   why.push((en?"Last news result: ":"Pichli news ka result: ")+lastNewsLine(e0,en)+(lnCtx.events.length>1?(en?". Overall surprise score ":" . Majmooi surprise score ")+(lnCtx.score>0?"+":"")+lnCtx.score+(en?" (Lecture 31).":" (Lecture 31)."):""));
+ }
  if(usdLine)why.push(usdLine);
  if(fundLine)why.push(fundLine);
  if(!usdLine&&!fundLine)why.push(en?"Fundamentals data has not loaded yet — open the Fundamentals tab once, then ask again for USD score + expectation.":"Fundamentals data abhi load nahi hua — Fundamentals tab ek dafa kholo, phir dobara poochho, USD score + expectation bhi shamil hoga.");
@@ -311,6 +316,49 @@ function capabilityAnswer(ctx,en){
  return "Main tumhara SBT expert advisor hun. Main SBT Lectures 1-33 ke rules aur app ke live analysis se kaam karta hun.\n\nMain ye kar sakta hun:\n• Kisi bhi timeframe par BUY, SELL ya WAIT ka faisla wajah ke saath — poochho \"M5 par buy banti hai ya nahi\"\n• Ek hi jawab me mukammal picture: har timeframe ka bias, structure levels, zones, five waves, hidden structure, Lecture 16 conditions, USD strength, fundamentals, news time, Entry/SL/TP/RR aur agla step\n• Tumhare liye alert laga sakta hun — bolo \"M5 par alert laga do jab active hogi\", main khud bell on kar dunga\n• Koi bhi model (1-10), BoS/MSS, inducement, fib, risk, COT ya fundamentals lectures se samjha sakta hun"+haal+"\n\nProfit ki guarantee nahi hai — final faisla hamesha tumhara apna hai.";
 }
 
+
+// ===== Pichli news ka result: actual vs forecast (Umair 16 Dec 2026) =====
+// Data host ctx.lastNews se deta hai (api/fundamentals, Nasdaq calendar).
+// ForexFactory feed me actual nahi hota, is liye pehle advisor kehta tha
+// result available nahi — ab asal result wajah ke saath batata hai.
+function lastNewsEvents(ctx){
+  const ln=ctx&&ctx.lastNews;
+  if(ln&&Array.isArray(ln.events)&&ln.events.length)return ln;
+  // Fallback: fundText me pichli news lines hon to wahi parh lo
+  if(ctx&&ctx.fundText){
+    const ev=[];
+    String(ctx.fundText).split("\n").forEach(line=>{
+      const m=line.match(/^(.+?): actual (.+?) vs forecast (.+?) → ([+\-0-9]+)/);
+      if(m)ev.push({title:m[1].trim(),actual:m[2].trim(),forecast:m[3].trim(),pts:parseInt(m[4],10)||0,t:null,effect:null});
+    });
+    if(ev.length)return {events:ev,score:ev.reduce((a,e)=>a+e.pts,0),source:"Fundamentals tab"};
+  }
+  return null;
+}
+function lastNewsLine(e,en){
+  const when=e.t?new Date(e.t).toLocaleString("en-GB",{timeZone:"Asia/Karachi",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"})+" PKT — ":"";
+  const pts=e.pts>0?"+1":e.pts<0?"-1":"0";
+  return when+e.title+": actual "+e.actual+" vs forecast "+e.forecast+(e.previous?" (previous "+e.previous+")":"")+" → "+pts+(e.effect?" — "+e.effect:"");
+}
+function lastNewsAnswer(ctx,en){
+  const ln=lastNewsEvents(ctx);
+  const foot=en?"\n\nOne news never gives direction on its own — judge the combination: Technical + COT + Risk + Economic Health (Lecture 30/31). This is information, not a signal; no profit guarantee."
+              :"\n\nEk news akeli direction nahi deti — combination dekho: Technical + COT + Risk + Economic Health (Lecture 30/31). Ye information hai, signal nahi; profit ki guarantee nahi.";
+  if(!ln)return (en?"The last news result has not loaded yet — open the Fundamentals tab once (data auto-loads), then ask again and I will give actual vs forecast with the effect on USD/gold."
+                    :"Pichli news ka result abhi load nahi hua — Fundamentals tab ek dafa kholo (data khud aa jata hai), phir dobara poochho, main actual vs forecast aur USD/gold par asar wajah ke saath dunga.")+foot;
+  const ev=ln.events.slice(0,6);
+  const score=ln.score!=null?ln.score:ev.reduce((a,e)=>a+(e.pts||0),0);
+  const head=en?"Last high-impact USD news result (actual vs forecast, Lecture 31 scoring +1/0/-1):"
+               :"Pichli high-impact USD news ka result (actual vs forecast, Lecture 31 scoring +1/0/-1):";
+  const verdict=score>0?(en?"Overall surprise score +"+score+" — data came stronger than expected, USD side strong, pressure on gold."
+                           :"Majmooi surprise score +"+score+" hai — data umeed se strong aaya, USD side strong, gold par pressure.")
+              :score<0?(en?"Overall surprise score "+score+" — data came weaker than expected, USD side weak, support for gold."
+                           :"Majmooi surprise score "+score+" hai — data umeed se weak aaya, USD side weak, gold ko support.")
+              :(en?"Overall surprise score 0 — mixed/in-line data, no clear fundamental push either way."
+                  :"Majmooi surprise score 0 hai — data mixed/forecast jaisa aaya, koi wazeh fundamental dhakka nahi.");
+  return head+"\n"+ev.map(e=>"• "+lastNewsLine(e,en)).join("\n")+"\n\n"+verdict+(ln.source?"\nSource: "+ln.source+".":"")+foot;
+}
+
 function answerChat(question,ctx){
  ctx=ctx||{};const q=norm(question);
  if(!q)return "Sawal likho — maslan: \"M30 par bias shift hua hai ya abhi bearish hai?\" ya \"Model 7B kya hai?\"";
@@ -375,6 +423,9 @@ function answerChat(question,ctx){
  if(/entry|sl |stop loss|tp |target|levels/.test(q)&&!/fib/.test(q)&&a&&(a.setups||[]).length){
    return tf+" ke levels:\n"+a.setups.map(s=>"• "+setupLine(s)).join("\n")+"\n\nSL nearest PD array ke paar, minimum RR 1:2, risk 0.5-2% (Lecture 25). Planned levels FORMING par hain, confirmation ke baghair entry nahi.";
  }
+ if(/pichli|pichlee|last news|news ka result|news kya aayi|news kya ayi|result aaya|result aya|actual kya|news.*(result|actual|surprise)|surprise/.test(q)){
+   return lastNewsAnswer(ctx,isEnglish(q));
+ }
  if(/news/.test(q)&&!/fundamental/.test(q)){
    const now=ctx.now||Date.now();
    const upcoming=(ctx.news||[]).filter(x=>x&&isFinite(x.t)&&x.t>now-5*60*1000).sort((x,y)=>x.t-y.t).slice(0,5);
@@ -415,6 +466,6 @@ function answerChat(question,ctx){
  }
  return "Ye topic SBT Lectures 1-33 aur trading se bahar hai, is par main jawab nahi dunga.\n\n"+capabilityAnswer(ctx,isEnglish(q));
 }
-global.SBTChat={answerChat,KB,detectTF,expertAdvice,isAlertIntent,alertAnswer,capabilityAnswer};
-if(typeof module!=="undefined"&&module.exports)module.exports={answerChat,KB,detectTF,expertAdvice,isAlertIntent,alertAnswer,capabilityAnswer};
+global.SBTChat={answerChat,KB,detectTF,expertAdvice,isAlertIntent,alertAnswer,capabilityAnswer,lastNewsAnswer};
+if(typeof module!=="undefined"&&module.exports)module.exports={answerChat,KB,detectTF,expertAdvice,isAlertIntent,alertAnswer,capabilityAnswer,lastNewsAnswer};
 })(typeof window!=="undefined"?window:globalThis);
