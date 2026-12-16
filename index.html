@@ -1132,6 +1132,13 @@ function checkTfWatch(tf,setups){
     setupHead(s0,tf)+' '+s0.status+' | Planned Entry '+fmt(pl.entry)+' SL '+fmt(pl.sl)+' TP '+fmt(pl.tp1)
     +' — ACTIVE honay par notification milega. Abhi trade nahi leni.');
 }
+function pktTime(t){if(t==null)return null;const ms=t<1e12?t*1000:t;return new Date(ms).toLocaleString('en-GB',{timeZone:'Asia/Karachi',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:false})+' PKT';}
+function setupTimeText(s){
+  if(s.status==='ACTIVE'){const t=s._entryT;return t?('🟢 ACTIVE hua tha: '+pktTime(t)):'🟢 ACTIVE hai';}
+  if(s.status==='FORMING'){const t=s._testT||s._entryT;return t?('🟡 FORMING hai — test/zone waqt: '+pktTime(t)+' se forming hai'):'🟡 FORMING hai — zone test ka wait hai';}
+  if(s.status==='CLOSED'){const t=s._entryT;return t?('✅ Khatam — entry waqt: '+pktTime(t)):'';}
+  return '';
+}
 function setupCard(s){
   const tf=s._tf||curTF;
   const buy=s.dir===1;
@@ -1139,6 +1146,7 @@ function setupCard(s){
   const banner=s.status==='ACTIVE'?'🟢 ACTIVE — trade chal rahi hai':s.status==='FORMING'?'🟡 FORMING — abhi trade NAHI leni, setup ban raha hai':s.status==='CLOSED'?'✅ TRADE KHATAM — '+esc(s.outcome||'setup expire'):'🔴 BLOCKED — trade nahi leni';
   let html='<div class="card" data-setup-id="'+esc(setupIdentity(s,tf))+'"><div class="statusBanner '+badgeCls+'">'+banner+((s.status==='FORMING'||s.status==='ACTIVE')?' <button title="Bell: ACTIVE honay par notification" onclick="toggleBell(\''+setupIdentity(s,tf)+'\')" style="font-size:18px;background:none;border:none;cursor:pointer">'+(bellOn(s,tf)?'🔔':'🔕')+'</button>':'')+'</div>'
     +'<div class="row"><span>'+esc(curSymbol[0])+' live price</span><b class="liveNow" style="color:#fbbf24;font-size:17px">'+(spot?fmtPrice(spot):'—')+'</b></div>'
+    +(setupTimeText(s)?'<div class="row"><span>Waqt</span><b>'+esc(setupTimeText(s))+'</b></div>':'')
     +'<span class="badge '+badgeCls+'">'+s.status+'</span> '
     +'<b class="'+(buy?'buy':'sell')+'">'+(buy?'BUY':'SELL')+'</b> '
     +'<span class="badge" style="background:#713f12;color:#fde68a">'+tf+' setup</span>'
@@ -1177,7 +1185,7 @@ function setupCard(s){
     const tp1Hit=s.tp1!=null&&spot!=null&&(buy?spot>=s.tp1:spot<=s.tp1);
     html+='<div class="row"><span>Entry (agli candle opening)</span><b>'+fmt(s.entry)+'</b></div>'
       +(entryT?'<div class="row"><span>Entry time</span><b>'+esc(new Date(entryT*1000).toLocaleString('en-GB',{timeZone:'Asia/Karachi',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:false}))+' PKT</b></div>':'')
-      +(s.status==='ACTIVE'&&s.tp1!=null?'<div class="row"><span>TP1 status</span><b class="'+(tp1Hit?'green':'')+'">'+(tp1Hit?'✅ TP1 HIT ho gaya hai — breakeven/partial plan dekho':'TP1 abhi hit nahi, '+(spot!=null?Math.abs(s.tp1-spot).toFixed(2)+' baqi hai':'live price ka wait'))+'</b></div>':'')
+      +(s.status==='ACTIVE'&&s.tp1!=null?'<div class="row"><span>TP1 status</span><b class="'+(tp1Hit?'green':'')+'">'+(tp1Hit?'✅ TP1 achieve ho gaya hai — dobara entry NAHI karni. Breakeven/partial plan dekho. Dobara entry sirf tab banti hai jab market wapas level par aakar oopar/neeche se sweep kare (test par bani wick ka sweep + zone test, testing candle paar close na kare) ya naya inducement banaye, phir proper model se entry (Lecture 17/26/28)':'TP1 abhi hit nahi, '+(spot!=null?Math.abs(s.tp1-spot).toFixed(2)+' baqi hai':'live price ka wait'))+'</b></div>':'')
       +'<div class="row"><span>Stop Loss ('+(buy?'entry se neeche':'entry se upar')+')</span><b class="red">'+fmt(s.sl)+'</b></div>'
       +'<div class="row"><span>'+(s.htfNote?'TP — '+(s.htfTf||'HTF')+' level tak':(s.tpEstimate?'TP1 — area of "3" (ESTIMATE)':'TP1 — area of "3"'))+' ('+(buy?'entry se upar':'entry se neeche')+')</span><b class="green">'+fmt(s.tp1)+'</b></div>'
       +'<div class="row"><span>Fib 141–161% safe</span><b>'+fibRange+'</b></div>'
@@ -1349,7 +1357,7 @@ function renderSetups(){
   const otherForm=allFormingTrades.filter(x=>x._tf!==curTF);
   if(otherForm.length){
     html+='<div class="card"><b>FORMING — baqi timeframes</b><div class="small">Tap karke us timeframe ki poori card dekho.</div>'
-      +otherForm.map(x=>'<div class="row" data-setup-id="'+esc(setupIdentity(x,x._tf))+'"><span style="cursor:pointer" onclick="setTF(\''+x._tf+'\')"><span class="badge forming">FORMING</span> <b class="'+(x.dir===1?'buy':'sell')+'">'+(x.dir===1?'BUY':'SELL')+'</b> '+esc(x.model)+'<br><span class="sub">'+esc(shortText(x.completion||x.reason,140))+'</span></span><span><button title="Bell: ACTIVE honay par notification" onclick="toggleBell(\''+setupIdentity(x,x._tf)+'\')" style="font-size:18px;background:none;border:none;cursor:pointer">'+(bellOn(x,x._tf)?'🔔':'🔕')+'</button> <span class="badge" style="background:#713f12;color:#fde68a">'+x._tf+'</span></span></div>').join('')
+      +otherForm.map(x=>'<div class="row" data-setup-id="'+esc(setupIdentity(x,x._tf))+'"><span style="cursor:pointer" onclick="setTF(\''+x._tf+'\')"><span class="badge forming">FORMING</span> <b class="'+(x.dir===1?'buy':'sell')+'">'+(x.dir===1?'BUY':'SELL')+'</b> '+esc(x.model)+'<br><span class="sub">'+esc((setupTimeText(x)?setupTimeText(x)+' · ':'')+shortText(x.completion||x.reason,140))+'</span></span><span><button title="Bell: ACTIVE honay par notification" onclick="toggleBell(\''+setupIdentity(x,x._tf)+'\')" style="font-size:18px;background:none;border:none;cursor:pointer">'+(bellOn(x,x._tf)?'🔔':'🔕')+'</button> <span class="badge" style="background:#713f12;color:#fde68a">'+x._tf+'</span></span></div>').join('')
       +'</div>';
   }
   html+=finishedTradesHtml(ss.filter(s=>s.status==='CLOSED').concat(allClosedTrades));
