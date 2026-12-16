@@ -210,8 +210,9 @@ function answerChat(question,ctx){
  const tf=detectTF(q,ctx.tf||"H1");
  const a=analyses[tf]||null;
  // Expert advice sawal: buy/sell banti hai, trade lun ya wait, mashwara
- const adviceQ=/banti hai|banta hai|trade (lun|lu|karun|karu|leni|lena)|wait karun|wait karu|mashwara|advice|should i|kya karun|kya karu|entry (lun|lu|leni)|long karun|short karun|buy karun|sell karun|acha time|good time|trade ka time|abhi trade|trade lun ya/.test(q)
-   ||(/\b(buy|sell|long|short)\b/.test(q)&&/\b(banti|banta|karun|karu|lun|lu|should|good|ok|theek|sahi)\b/.test(q));
+ // Live-intent hamesha lecture keywords se PEHLE check hoga (routing bug fix)
+ const adviceQ=/buy banti|sell banti|banti hai|banta hai|trade lun|trade lu|wait karun|wait karu|bias kya hai|abhi kya karna|kya karna chahiye|kya karun|kya karu|mashwara|advice|should i|entry (lun|lu|leni)|long karun|short karun|buy karun|sell karun|acha time|good time|trade ka time|abhi trade|trade (lun|lu|karun|karu|leni|lena)|leni chahiye|lena chahiye/.test(q)
+   ||(/\b(buy|sell|long|short)\b/.test(q)&&/\b(banti|banta|karun|karu|lun|lu|should|good|ok|theek|sahi|chahiye)\b/.test(q));
  if(adviceQ){
    const askedDir=/\b(buy|long)\b/.test(q)&&!/\b(sell|short)\b/.test(q)?1:(/\b(sell|short)\b/.test(q)&&!/\b(buy|long)\b/.test(q)?-1:0);
    return expertAdvice(tf,a,ctx,askedDir,isEnglish(q));
