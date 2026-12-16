@@ -1109,6 +1109,209 @@ function tradeOutcome(cs, dir, entry, sl, tp1, fibLow, zone, fromIdx) {
   }
   return null;
 }
+// Failure of Swing (Lecture 24): market "3" target tak jaye lekin "3" ke
+// paar body close (BoS) na banaye aur wapas retracement/opposite structure
+// ki taraf murr jaye to momentum fade ki nishani hai. Detection har
+// timeframe par analyze() ke andar chalti hai — haan/na wajah aur levels
+// ke saath, taake Chat sawal ka seedha jawab de sake (16 Dec bug: sirf KB
+// definition thi, detection thi hi nahi, is liye generic WAIT aa raha tha).
+// Usool: "3" confirm honay ke baad price pehle retracement me jaye, phir
+// dobara "3" ko test kare (wick touch/sweep) lekin candle "3" ke paar
+// body close na kare aur us ke baad retracement criteria (Lecture 3) ke
+// saath wapas murr jaye — tab failure CONFIRM hai. Sirf wick touch ho aur
+// wapas murrna confirm na ho to pending hai, haan nahi kaha jayega.
+// "3" dobara test hi na hua ho ya "3" bana hi na ho to failure NAHI hui.
+// Ek direction me swing-failure scan: impulse extreme "3" confirm ho
+// (retracement, Lecture 3), phir price dobara usi "3" ko wick se test
+// kare lekin body close paar na ho, aur retracement criteria ke saath
+// wapas murr jaye to failure event banta hai. Baad me "3" ke paar body
+// close (BoS) ho jaye to event khatam — failure nahi rahi. Ye scan
+// is liye lazmi hai ke retracement ke baad tracker p3 ko sweep extreme
+// par shift kar deta hai; sirf maujooda p3 dekhne se ho chuki failure
+// gayab ho jati thi.
+function scanFailureOfSwing(cs, s, boundaryIdx) {
+  const n = cs.length;
+  let state = "impulse";
+  let extremeIdx = Math.max(0, Math.min(boundaryIdx || 0, Math.max(0, n - 1)));
+  let L = null, attempt = null, event = null, oppExtreme = null;
+  for (let i = extremeIdx + 1; i < n; i++) {
+    const c = cs[i];
+    if (!c) continue;
+    if (state === "impulse") {
+      if (beyond(ext(c, s), ext(cs[extremeIdx], s), s)) extremeIdx = i;
+      else if (extremeIdx < i && retracementAt(cs, i, s)) {
+        L = ext(cs[extremeIdx], s);
+        state = "retraced";
+        attempt = null;
+        oppExtreme = oppExt(c, s);
+      }
+      continue;
+    }
+    // retraced: "3" (L) confirm hai, dobara test ka wait hai
+    if (beyond(c.c, L, s)) {
+      // BoS — purani failure bhi khatam, naya impulse shuru
+      if (event && beyond(c.c, event.level, s)) event = null;
+      state = "impulse";
+      extremeIdx = i;
+      L = null;
+      attempt = null;
+      continue;
+    }
+    oppExtreme = oppExtreme == null ? oppExt(c, s)
+      : (s === 1 ? Math.min(oppExtreme, oppExt(c, s)) : Math.max(oppExtreme, oppExt(c, s)));
+    if (s === 1 ? c.h >= L : c.l <= L) {
+      if (!attempt) attempt = { idx: i, extreme: ext(c, s), close: c.c };
+      else attempt.extreme = s === 1 ? Math.max(attempt.extreme, ext(c, s)) : Math.min(attempt.extreme, ext(c, s));
+    } else if (attempt && i > attempt.idx && retracementAt(cs, i, s)) {
+      event = {
+        level: L, attemptIdx: attempt.idx, attemptExtreme: attempt.extreme,
+        attemptClose: attempt.close, retraceIdx: i, retraceExtreme: oppExtreme,
+      };
+      // Sweep extreme naya "3" hai — agli koshish isi par judge hogi
+      L = attempt.extreme;
+      attempt = null;
+    }
+  }
+  return { event, attempt, level: L };
+}
+function detectFailureOfSwing(cs, st, livePrice) {
+  const s = st.dir;
+  const n = cs.length;
+  const last = cs[n - 1] || null;
+  const live = livePrice != null && isFinite(livePrice) ? livePrice : (last ? last.c : null);
+  const f2 = (x) => x == null || !isFinite(x) ? "—" : Number(x).toFixed(2);
+  const sideTxt = s === 1 ? "bullish (buy side)" : "bearish (sell side)";
+  const base = {
+    detected: false, state: "no-target", dir: s, lecture: "Lecture 24",
+    p1Price: st.p1 ? st.p1.price : null,
+    p2Price: st.p2 ? st.p2.price : null,
+    p3Price: st.p3 ? st.p3.price : null,
+    attemptPrice: null, attemptIdx: null, attemptClose: null,
+    retracePrice: null, lastPrice: live, reason: "",
+  };
+  // Ho chuki failure pehle history scan se pakro (tracker p3 shift kar
+  // deta hai). Boundary aakhri MSS hai — us se pehle ki failure maujooda
+  // structure ki nahi hai.
+  const mssEvents = (st.events || []).filter((e) => e.kind === "MSS" || e.kind === "MSS5");
+  const lastMss = mssEvents.length ? mssEvents[mssEvents.length - 1] : null;
+  const scan = scanFailureOfSwing(cs, s, lastMss ? lastMss.idx : 0);
+  if (scan.event) {
+    const ev = scan.event;
+    base.detected = true;
+    base.state = "confirmed";
+    base.p3Price = ev.level;
+    base.attemptIdx = ev.attemptIdx;
+    base.attemptPrice = ev.attemptExtreme;
+    base.attemptClose = ev.attemptClose;
+    base.retracePrice = ev.retraceExtreme;
+    base.reason = `Haan, failure of swing ho gayi hai: price dobara "3" ${f2(ev.level)} tak gayi (wick extreme ${f2(ev.attemptExtreme)}), lekin koi candle "3" ke paar body close nahi kar saki (attempt candle ${f2(ev.attemptClose)} par andar band hui) aur us ke baad price retracement criteria ke saath wapas murr gayi hai (wapas ka extreme ${f2(ev.retraceExtreme)}, live price ${f2(base.lastPrice)}). Lecture 24 ke mutabiq ye momentum fade ki nishani hai — impulse kamzor ho raha hai, zabardasti continuation trade nahi leni. Lekin yaad rakho: failure of swing akeli direction nahi badalti, bias abhi ${sideTxt} hai; side tab change hogi jab MSS confirm ho (do closes "2" ${f2(base.p2Price)} ke paar ya five waves complete, Lecture 4/5). BoS dobara tab banega jab candle "3" ${f2(ev.level)} ke paar body close kare.`;
+    return base;
+  }
+  // Direction abhi MSS se badli hai to purani direction ki failure bhi
+  // check karo — lekin sirf purane leg ke asal "3" par (prevP1 ke paar
+  // wala extreme), retracement ke minor swing par nahi, warna har
+  // higher-low/lower-high jhooti failure ban jayegi.
+  if (lastMss && st.prevP1 && lastMss.dir === s) {
+    const oldDir = s * -1;
+    const prevMss = mssEvents.length > 1 ? mssEvents[mssEvents.length - 2] : null;
+    const oldScan = scanFailureOfSwing(cs.slice(0, lastMss.idx + 1), oldDir, prevMss ? prevMss.idx : 0);
+    if (oldScan.event && beyond(oldScan.event.level, st.prevP1.price, oldDir)) {
+      const ev = oldScan.event;
+      base.detected = true;
+      base.state = "confirmed-mss";
+      base.dir = oldDir;
+      base.p3Price = ev.level;
+      base.attemptIdx = ev.attemptIdx;
+      base.attemptPrice = ev.attemptExtreme;
+      base.attemptClose = ev.attemptClose;
+      base.retracePrice = ev.retraceExtreme;
+      base.reason = `Haan, failure of swing ho gayi thi aur us ke baad MSS bhi confirm ho gaya hai: purani ${oldDir === 1 ? "bullish" : "bearish"} direction me price dobara "3" ${f2(ev.level)} tak gayi (wick extreme ${f2(ev.attemptExtreme)}) lekin "3" ke paar body close (BoS) nahi bana (attempt candle ${f2(ev.attemptClose)} par andar band hui), price wapas murri (extreme ${f2(ev.retraceExtreme)}) aur phir MSS se bias ${sideTxt} ho gaya (live price ${f2(base.lastPrice)}). Lecture 24: momentum fade pehle nazar aaya, direction MSS par badli (Lecture 4/5) — ab purani direction ki continuation trade nahi, nayi structure ke model ka wait karo.`;
+      return base;
+    }
+  }
+  // Forming candle abhi "3" ke paar hai (live price paar) lekin band
+  // nahi hui — ye attempt chal raha hai, failure/BoS dono confirm nahi.
+  // Band candles par "dobara test nahi hua" kehna live price se takrata
+  // tha (16 Dec H4 live: price 3636, "3" 3641 ke neeche thi).
+  if (st.p3 && live != null && beyond(live, st.p3.price, s)) {
+    base.state = "pending-attempt";
+    base.attemptPrice = live;
+    base.reason = `Abhi failure of swing CONFIRM nahi hui — attempt chal raha hai: forming candle live price ${f2(live)} ke saath "3" ${f2(st.p3.price)} ke paar hai lekin candle abhi band nahi hui. Candle "3" ke paar band ho jaye to ye BoS hoga, failure nahi (Lecture 4). Candle "3" ke andar band ho aur phir retracement criteria (Lecture 3) ke saath price wapas murre to failure of swing confirm hogi — momentum fade (Lecture 24). Band honay se pehle haan/na pakki nahi, is par trade mat lo. Bias abhi ${sideTxt} hai.`;
+    return base;
+  }
+  if (!st.p3) {
+    // "3" confirm hi nahi hua — failure of swing wali surat bani hi nahi.
+    if (st.phase === "impulse2" && st.bosIdx != null) {
+      const seg = cs.slice(st.bosIdx);
+      const extreme = seg.length ? (s === 1 ? Math.max(...seg.map((c) => c.h)) : Math.min(...seg.map((c) => c.l))) : null;
+      base.reason = `Abhi failure of swing NAHI hui: BoS ${f2(st.p1 && st.p1.price)} ke paar close se ho chuka hai aur impulse chal raha hai (abhi tak ka extreme ${f2(extreme)}), lekin "3" abhi confirm nahi hua — retracement aane par hi "3" mark hoga. Failure tab banti hai jab confirm shuda "3" dobara test ho, us ke paar body close (BoS) na bane aur price wapas murr jaye (Lecture 24).`;
+    } else if (st.p1 && (st.phase === "awaitBos" || st.phase === "corr1")) {
+      const seg = cs.slice(st.p1.idx + 1);
+      const sweep = seg.some((c) => s === 1 ? c.h >= st.p1.price : c.l <= st.p1.price);
+      base.reason = `Abhi failure of swing NAHI hui: structure ${sideTxt} hai, "1" ${f2(st.p1.price)} aur "2" ${f2(st.p2 && st.p2.price)} banay hain lekin BoS ka wait hai — "3" target abhi bana hi nahi.${sweep ? ` Price ne "1" ko wick se test/sweep kiya hai lekin "1" ke paar body close nahi hua, is liye BoS confirm nahi — wick sweep BoS nahi hota (Lecture 4).` : ""} BoS tab confirm hoga jab candle "1" ${f2(st.p1.price)} ke paar body close karegi; us ke baad impulse se "3" banega aur tab hi failure of swing ka sawal banta hai (Lecture 24).`;
+    } else {
+      const ev = st.lastEvent;
+      base.reason = `Abhi failure of swing NAHI hui: is timeframe par confirm shuda "3" maujood nahi hai (phase ${st.phase}, bias ${sideTxt}${ev ? `, aakhri event ${ev.label || ev.kind} ${f2(ev.price)} par` : ""}). Pehle 1-2-3 structure aur "3" confirm ho, phir "3" ka dobara test BoS close ke baghair fail ho to failure of swing banti hai (Lecture 24).`;
+    }
+    return base;
+  }
+  const p3 = st.p3.price;
+  // "3" confirm honay ka point: p3 ke baad pehli retracement (Lecture 3).
+  // Us se pehle ki candles usi impulse ka hissa hain, dobara test nahi.
+  let confirmIdx = st.p3.idx;
+  for (let i = st.p3.idx + 1; i < n; i++) {
+    if (retracementAt(cs, i, s)) { confirmIdx = i; break; }
+  }
+  let attemptIdx = null, attemptExtreme = null, closeBeyondIdx = null;
+  for (let i = confirmIdx + 1; i < n; i++) {
+    const c = cs[i];
+    if (!c) continue;
+    if (beyond(c.c, p3, s)) { closeBeyondIdx = i; break; }
+    if (s === 1 ? c.h >= p3 : c.l <= p3) {
+      if (attemptIdx == null) attemptIdx = i;
+      attemptExtreme = attemptExtreme == null ? ext(c, s)
+        : (s === 1 ? Math.max(attemptExtreme, ext(c, s)) : Math.min(attemptExtreme, ext(c, s)));
+    }
+  }
+  if (closeBeyondIdx != null) {
+    // Candle "3" ke paar band ho gayi — ye BoS hai, failure nahi. Tracker
+    // aam tor par structure shift kar deta hai; yahan sirf forming candle
+    // ya shift pending surat aati hai.
+    base.state = "bos-pending";
+    base.attemptIdx = closeBeyondIdx;
+    base.attemptClose = cs[closeBeyondIdx].c;
+    base.reason = `Failure of swing NAHI hui — ulta BoS ban raha hai: candle "3" ${f2(p3)} ke paar ${f2(cs[closeBeyondIdx].c)} par band hui hai. Band candle par ye BoS confirm hai aur trend ${sideTxt} continue karega (Lecture 4/24); forming candle ho to us ke band honay ka wait karo, pehle se failure mat samjho.`;
+    return base;
+  }
+  if (attemptIdx == null) {
+    base.state = "no-attempt";
+    base.reason = `Abhi failure of swing NAHI hui: "3" ${f2(p3)} confirm ho chuka hai aur price us ke baad retracement me hai (live price ${f2(base.lastPrice)}), lekin price dobara "3" ${f2(p3)} tak gayi hi nahi — dobara test hi nahi hua. Failure tab confirm hogi jab price "3" ko test/sweep kare, us ke paar body close (BoS) na banaye aur wapas retracement me murr jaye (Lecture 24). Tab tak bias ${sideTxt} hai; direction sirf MSS (do closes "2" ${f2(base.p2Price)} ke paar ya five waves complete) par badlegi.`;
+    return base;
+  }
+  // Attempt hua: wick "3" tak gaya, body close paar nahi hua. Ab dekho
+  // price wapas murri hai ya nahi (retracement criteria, Lecture 3).
+  let retraceIdx = null, retraceExtreme = null;
+  for (let i = attemptIdx + 1; i < n; i++) {
+    const c = cs[i];
+    if (!c) continue;
+    retraceExtreme = retraceExtreme == null ? oppExt(c, s)
+      : (s === 1 ? Math.min(retraceExtreme, oppExt(c, s)) : Math.max(retraceExtreme, oppExt(c, s)));
+    if (retracementAt(cs, i, s)) { retraceIdx = i; break; }
+  }
+  base.attemptIdx = attemptIdx;
+  base.attemptPrice = attemptExtreme;
+  base.attemptClose = cs[attemptIdx].c;
+  base.retracePrice = retraceExtreme;
+  if (retraceIdx != null) {
+    base.detected = true;
+    base.state = "confirmed";
+    base.reason = `Haan, failure of swing ho gayi hai: price dobara "3" ${f2(p3)} tak gayi (wick extreme ${f2(attemptExtreme)}), lekin koi candle "3" ke paar body close nahi kar saki (attempt candle ${f2(cs[attemptIdx].c)} par andar band hui) aur us ke baad price retracement criteria ke saath wapas murr gayi hai (wapas ka extreme ${f2(retraceExtreme)}, live price ${f2(base.lastPrice)}). Lecture 24 ke mutabiq ye momentum fade ki nishani hai — impulse kamzor ho raha hai, zabardasti continuation trade nahi leni. Lekin yaad rakho: failure of swing akeli direction nahi badalti, bias abhi ${sideTxt} hai; side tab change hogi jab MSS confirm ho (do closes "2" ${f2(base.p2Price)} ke paar ya five waves complete, Lecture 4/5). BoS dobara tab banega jab candle "3" ${f2(p3)} ke paar body close kare.`;
+    return base;
+  }
+  base.state = "pending-attempt";
+  base.reason = `Abhi failure of swing CONFIRM nahi hui, lekin koshish fail hoti nazar aa rahi hai: price dobara "3" ${f2(p3)} tak gayi (wick extreme ${f2(attemptExtreme)}) lekin candle "3" ke paar body close nahi kar saki (${f2(cs[attemptIdx].c)} par andar band hui). Wapas murrne ka retracement criteria (Lecture 3) abhi confirm nahi hua, is liye pakki haan nahi kaha ja sakta. Agli band candle dekho: retracement confirm ho to failure of swing pakki (momentum fade, Lecture 24); candle "3" ke paar band ho jaye to ye BoS hoga, failure nahi.`;
+  return base;
+}
 function analyze(cs, htfZones = [], opts = {}) {
   const n = cs.length;
   const last = cs[n - 1];
@@ -2293,7 +2496,10 @@ function analyze(cs, htfZones = [], opts = {}) {
       : "Abhi koi setup nahi bana: levels par model ki conditions poori nahi huin ya Lecture 16 condition lagi hai — inducement/sweep ya naye 1-2-3 ka wait karo, zabardasti trade nahi leni (Lecture 16/17)."),
     events: st.events,
     lastPrice: last ? last.c : 0,
-    dealingRange: st.p2 && st.p3 ? { top: Math.max(st.p2.price, st.p3.price), bottom: Math.min(st.p2.price, st.p3.price) } : null
+    dealingRange: st.p2 && st.p3 ? { top: Math.max(st.p2.price, st.p3.price), bottom: Math.min(st.p2.price, st.p3.price) } : null,
+    // Failure of Swing (Lecture 24) har timeframe par detection, haan/na
+    // wajah + levels ke saath — Chat aur Structure Summary yahi parhte hain.
+    failureOfSwing: detectFailureOfSwing(cs, st, opts.nextCandle && isFinite(opts.nextCandle.c) ? opts.nextCandle.c : (opts.livePrice != null ? opts.livePrice : null))
   };
 }
 function htfZonesFor(tf, cs) {
@@ -2485,6 +2691,6 @@ function sampleCandles() {
 }
 const round2 = (x) => Math.round(x * 100) / 100;
 
-global.SBTEngine = { analyze, trackStructure, detectHiddenStructure, tradeOutcome, classifyAdvance, detectAdvance, findPDArrays, firstUnsweptInducement, htfZonesFor, inducementSweepIdx, isDoji, levelActionNotes, mbZone, mssLevels, MSS_RISK_NOTE, retracementAt, sampleCandles, scanHistory, structureDirection, styleGuidance, TRADING_STYLES, zoneAt2, annotateValidInvalid, classifyBetween12, scoreFundamentals, vixRiskEnvironment, inflationPolicy, bondYield, cotInfo, momentumExhaustion, tradePlanCheck, B_GRADE_RISK_NOTE, H2_NOTE, VALID_INVALID_NOTE, FUNDAMENTALS_NOTE, COT_NOTE, MOMENTUM_NOTE, TRADE_PLAN_NOTE, FUNDAMENTAL_FACTORS };
+global.SBTEngine = { analyze, trackStructure, detectFailureOfSwing, detectHiddenStructure, tradeOutcome, classifyAdvance, detectAdvance, findPDArrays, firstUnsweptInducement, htfZonesFor, inducementSweepIdx, isDoji, levelActionNotes, mbZone, mssLevels, MSS_RISK_NOTE, retracementAt, sampleCandles, scanHistory, structureDirection, styleGuidance, TRADING_STYLES, zoneAt2, annotateValidInvalid, classifyBetween12, scoreFundamentals, vixRiskEnvironment, inflationPolicy, bondYield, cotInfo, momentumExhaustion, tradePlanCheck, B_GRADE_RISK_NOTE, H2_NOTE, VALID_INVALID_NOTE, FUNDAMENTALS_NOTE, COT_NOTE, MOMENTUM_NOTE, TRADE_PLAN_NOTE, FUNDAMENTAL_FACTORS };
 if (typeof module !== "undefined" && module.exports) module.exports = global.SBTEngine;
 })(typeof window !== "undefined" ? window : globalThis);

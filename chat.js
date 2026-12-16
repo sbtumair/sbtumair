@@ -48,7 +48,7 @@ const KB = [
 ["basics session exotic","Basics (Lecture 1): Pehle demo, real account nahi. Exotic pairs trade nahi karne. Bid/ask/spread aur pip calculation lazmi hai. Analysis TradingView par, execution MT4/MT5 par. London + New York overlap me sab se zyada movement hoti hai, lekin koi fixed session lazmi nahi — setup bane to trade."],
 ["8 mechanisms liquidity","Market Movement ke 8 Mechanisms + Liquidity (Lecture 7): Market ya to 1 ke area se, 2 ke area se, darmiyan se, 2 ke neeche fake out/sweep ke baad, ya levels test kiye baghair BoS karke trend me jati hai; ya MSS ke baad teen areas (Breaker/QML/Double) me se kisi se, ya un par aaye baghair, opposite jati hai; ya proper MSS ke bawajood bullish continuation bhi ho sakti hai. Liquidity matlab opposite party ki mojoodgi — level tabhi chalega jab wahan liquidity ho. Institutions bara order partial orders me rakhti hain, wahi demand/supply zone banta hai. Supply/demand akelay kabhi nahi, lazmi structure ke saath."],
 ["anticipating reversal","Anticipating Reversal (Lecture 21): Bare timeframe ka fib target hit ho, setup/inducement na bane aur zone ke neeche (buy case) close aaye to reversal anticipate karo — tayyari hai, foran trade nahi. Deep retracement pehli wave me ho to five waves/MSS ka early indication hai. 23% aur 38% alag alag check karo; 23% par PD array na ho to inducement lazmi. Previous demand ko test karke bani demand invalid/fake hai."],
-["failure of swing","Failure of Swing (Lecture 24): Market 3 lagaye lekin BoS na banaye to momentum fade ki nishani hai — impulse kamzor ho raha hai, ehtiyat karo, zabardasti continuation trade nahi."],
+["failure of swing","Failure of Swing (Lecture 24): Market confirm shuda \"3\" target tak dobara jaye lekin \"3\" ke paar body close (BoS) na banaye aur retracement ke saath wapas murr jaye to momentum fade ki nishani hai — impulse kamzor ho raha hai, ehtiyat karo, zabardasti continuation trade nahi. Ye akeli direction nahi badalti; side MSS (do closes \"2\" ke paar ya five waves complete) par badalti hai. App har timeframe par isay auto-detect karti hai — poochho \"4h pr failure of swing hoi ha\" to haan/na wajah aur levels ke saath jawab milega."],
 ["model 7a","Model 7A (Lecture 17): IDM A level 2 par — MB ke neeche buy candle close (buy case), us support ka sweep, phir 2 ka test, testing candle paar body close na kare, agli candle opening buy, target 3. Lecture 26: pehli inducement ke sweep tak nayi inducement count nahi."],
 ["model 7b","Model 7B (Lecture 17): IDM B BoS se pehle independent support hai, MB se overlap bilkul nahi, aur FVG 7B me nahi hai (SnD/OB/two-candle chalega). Sweep + 2 test, testing candle paar close na kare, agli candle buy, target 3."],
 ["model 8a","Model 8A (Lecture 17): Inducement A level 1/Mitigation Block par — wahi kaam jo 7A level 2 par karta hai. Sweep ke baad MB test, testing candle paar body close na kare, agli candle entry, target 3."],
@@ -159,6 +159,7 @@ function expertAdvice(tf,a,ctx,askedDir,en){
  if(a.p1||a.p2||a.p3)why.push((en?"Structure levels: ":"Structure levels: ")+[a.p1?"1 = "+fmt(a.p1.price):null,a.p2?"2 (protected) = "+fmt(a.p2.price):null,a.p3?"3 = "+fmt(a.p3.price):(en?"3 not confirmed yet":"3 abhi confirm nahi")].filter(Boolean).join(", ")+(price?" | "+(en?"live price":"live price")+" "+fmt(price):""));
  if(a.mb)why.push((en?"Mitigation Block (wick-only, Lecture 7): ":"Mitigation Block (wick-only, Lecture 7): ")+fmt(Math.min(a.mb.bottom,a.mb.top))+"–"+fmt(Math.max(a.mb.bottom,a.mb.top)));
  if(a.zone2)why.push((en?"Area of 2 zone: ":"Area of 2 zone: ")+fmt(Math.min(a.zone2.bottom,a.zone2.top))+"–"+fmt(Math.max(a.zone2.bottom,a.zone2.top)));
+ if(a.failureOfSwing&&(a.failureOfSwing.detected||a.failureOfSwing.state==="pending-attempt"))why.push((en?"Failure of swing (Lecture 24): ":"Failure of swing (Lecture 24): ")+a.failureOfSwing.reason);
  if(a.fiveWaves&&a.fiveWaves.status)why.push(a.fiveWaves.status);
  if(a.hiddenStructure&&a.hiddenStructure.status)why.push(a.hiddenStructure.status);
  if(failed.length)why.push((en?"Lecture 16 no-trade condition(s) active: ":"Lecture 16 ki no-trade condition lagi hai: ")+failed.map(c=>c.label).join("; ")+(en?" — no direct Model 1–5 trade, wait for inducement/sweep (Lecture 17).":" — direct Model 1–5 trade nahi, inducement/sweep ka wait karo (Lecture 17)."));
@@ -359,6 +360,50 @@ function lastNewsAnswer(ctx,en){
   return head+"\n"+ev.map(e=>"• "+lastNewsLine(e,en)).join("\n")+"\n\n"+verdict+(ln.source?"\nSource: "+ln.source+".":"")+foot;
 }
 
+// ===== Failure of Swing sawal: seedha haan/na + wajah + levels =====
+// 16 Dec bug: "4h pr dakh failure of swing hoi ha" par generic WAIT aa
+// raha tha kyun ke routing me ye topic tha hi nahi aur engine me
+// detection thi hi nahi. Ab engine har timeframe par detect karta hai
+// (analysis.failureOfSwing) aur ye sawal sab se pehle yahin rukta hai.
+function isFailureOfSwingQuestion(q){
+ return /failure of swing|swing failure|failure swing|swing fail|fail of swing/.test(q);
+}
+function failureSwingAnswer(tf,a,ctx,q){
+ const en=isEnglish(q);
+ const foot=en?"\n\nThis is advice based on SBT lecture rules and live analysis — not a signal and no profit guarantee. The final decision is yours. Risk 0.5–2% maximum, minimum RR 1:2 (Lecture 25)."
+              :"\n\nYe mashwara SBT lectures ke rules aur live analysis par hai — signal ya profit ki guarantee nahi hai. Final faisla tumhara apna hai. Risk 0.5–2% se zyada kabhi nahi, minimum RR 1:2 lazmi hai (Lecture 25).";
+ if(!a||!a.failureOfSwing){
+   return (en?tf+" live analysis has not loaded yet, so I will not guess about failure of swing. Open the Trades tab, let the scan finish, then ask again."
+             :tf+" ka live analysis abhi load nahi hua, is liye failure of swing par andazay se haan/na nahi kahunga. Trades tab kholo, scan mukammal honay do, phir dobara poochho — jawab levels ke saath milega.")+foot;
+ }
+ const fos=a.failureOfSwing;
+ const head=fos.detected
+   ?(en?"YES — failure of swing has happened on "+tf+".":"HAAN — "+tf+" par failure of swing ho gayi hai.")
+   :(fos.state==="pending-attempt"
+     ?(en?"NOT CONFIRMED YET on "+tf+" — the attempt at \"3\" is in progress / has not turned back with confirmation yet.":"ABHI CONFIRM NAHI — "+tf+" par \"3\" ka attempt chal raha hai ya wapas murrna abhi confirm nahi hua, is liye pakki haan/na band candle par hogi.")
+     :(en?"NO — failure of swing has not happened on "+tf+" yet.":"NAHI — "+tf+" par abhi failure of swing nahi hui."));
+ const levels=[];
+ if(fos.p3Price!=null)levels.push("\"3\" = "+fmt(fos.p3Price));
+ if(fos.attemptPrice!=null)levels.push((en?"attempt wick extreme ":"attempt wick extreme ")+fmt(fos.attemptPrice));
+ if(fos.attemptClose!=null)levels.push((en?"attempt candle close ":"attempt candle close ")+fmt(fos.attemptClose));
+ if(fos.retracePrice!=null)levels.push((en?"turn-back extreme ":"wapas ka extreme ")+fmt(fos.retracePrice));
+ if(fos.p2Price!=null)levels.push("\"2\" (protected) = "+fmt(fos.p2Price));
+ if(ctx.price||a.lastPrice)levels.push((en?"live price ":"live price ")+fmt(ctx.price||a.lastPrice));
+ const biasLine=tf+" bias abhi "+biasWord(a.dir,en)+" hai"+(a.p1?", 1 = "+fmt(a.p1.price):"")+(a.p2?", 2 = "+fmt(a.p2.price):"")+(a.p3?", 3 = "+fmt(a.p3.price):", 3 abhi confirm nahi")+".";
+ const matlab=en?"What it means (Lecture 24): price reached the \"3\" target again but could not body-close beyond it (no BoS) and turned back — momentum is fading, the impulse is weakening. Do not force a continuation trade. Failure of swing alone does not change direction; the side changes only on MSS (two closes beyond \"2\" or five waves complete, Lecture 4/5)."
+                :"Matlab (Lecture 24): market confirm shuda \"3\" target tak dobara jaye lekin \"3\" ke paar body close (BoS) na banaye aur wapas murr jaye to momentum fade ki nishani hai — impulse kamzor ho raha hai, zabardasti continuation trade nahi leni. Failure of swing akeli direction nahi badalti; side sirf MSS par badalti hai (do closes \"2\" ke paar ya five waves complete, Lecture 4/5).";
+ const next=fos.detected
+   ?(en?"Next step: wait for either an MSS to the opposite side with a proper model (half risk, Lecture 28), or a body close beyond \"3\" "+fmt(fos.p3Price)+" which would be a BoS and cancel the failure. No chasing in between."
+       :"Agla step: ya opposite side ke MSS + proper model ka wait karo (risk aadha, Lecture 28), ya candle \"3\" "+fmt(fos.p3Price)+" ke paar body close kare to BoS banega aur failure khatam ho jayegi. Darmiyan me chase nahi karna.")
+   :(en?"Next step: failure confirms only if price tests \"3\""+(fos.p3Price!=null?" "+fmt(fos.p3Price):"")+", fails to body-close beyond it and turns back with retracement criteria (Lecture 3). A body close beyond \"3\" is a BoS, not a failure."
+       :"Agla step: failure tab confirm hogi jab price \"3\""+(fos.p3Price!=null?" "+fmt(fos.p3Price):"")+" ko test kare, us ke paar body close na banaye aur retracement criteria (Lecture 3) ke saath wapas murr jaye. \"3\" ke paar body close ho jaye to wo BoS hai, failure nahi.");
+ return head+"\n\n"+(en?"Why: ":"Wajah: ")+fos.reason
+   +(levels.length?"\n\nLevels: "+levels.join(" · "):"")
+   +"\n\n"+biasLine
+   +"\n\n"+matlab
+   +"\n\n"+next+foot;
+}
+
 function answerChat(question,ctx){
  ctx=ctx||{};const q=norm(question);
  if(!q)return "Sawal likho — maslan: \"M30 par bias shift hua hai ya abhi bearish hai?\" ya \"Model 7B kya hai?\"";
@@ -374,6 +419,10 @@ function answerChat(question,ctx){
  if(isAlertIntent(q)){
    return alertAnswer(tf,a,ctx,q);
  }
+ // Failure of swing sawal seedha detection par — generic WAIT kabhi nahi
+ if(isFailureOfSwingQuestion(q)){
+   return failureSwingAnswer(tf,a,ctx,q);
+ }
  const adviceQ=/buy banti|sell banti|banti hai|banta hai|trade lun|trade lu|wait karun|wait karu|bias kya hai|abhi kya karna|kya karna chahiye|kya karun|kya karu|mashwara|advice|should i|entry (lun|lu|leni)|long karun|short karun|buy karun|sell karun|acha time|good time|trade ka time|abhi trade|trade (lun|lu|karun|karu|leni|lena)|leni chahiye|lena chahiye/.test(q)
    ||(/\b(buy|sell|long|short)\b/.test(q)&&/\b(banti|banta|karun|karu|lun|lu|should|good|ok|theek|sahi|chahiye)\b/.test(q));
  if(adviceQ){
@@ -385,7 +434,7 @@ function answerChat(question,ctx){
  // "h1 par kya hai", sirf timeframe naam, "gold ka batao", "kya scene hai"
  // — ye sab live haal ka sawal hai, lecture definition nahi.
  // Lekin specific topic (model/bos/lecture...) ho to lecture jawab hi jaye.
- const topicQ=/model|lecture|bos|mss|inducement|turtle|fvg|order block|mitigation|hidden|minor|fib|breakeven|risk|lot|cot|vix|fundamental|news|demand|supply|condition|sentiment|psychology|backtest|overextended|directional|five waves|qml|breaker|partial|currency|strength|\brr\b|kya hota|matlab|define|definition/.test(q);
+ const topicQ=/model|lecture|bos|mss|inducement|turtle|fvg|order block|mitigation|hidden|minor|fib|breakeven|risk|lot|cot|vix|fundamental|news|demand|supply|condition|sentiment|psychology|backtest|overextended|directional|five waves|qml|breaker|partial|currency|strength|failure|swing|\brr\b|kya hota|matlab|define|definition/.test(q);
  if(!topicQ){
    const filler=new Set(["mujhy","mujhe","mujh","ko","pr","par","per","ka","ki","ke","btao","batao","bata","btayen","bataen","do","samjhao","samjha","kya","hai","h","scene","haal","update","gold","xau","xauusd","market","abhi","chal","raha","rahi","kaisi","kaisa","bhai","zara","please","tell","me","about","what","is","the","on","in","of","m5","5m","m15","15m","m30","30m","h1","1h","h2","2h","h4","4h","d1","1d","w1","1w","minute","min","hour","ghanta","ghante"]);
    const rest=q.split(" ").filter(w=>w&&!filler.has(w));
@@ -466,6 +515,6 @@ function answerChat(question,ctx){
  }
  return "Ye topic SBT Lectures 1-33 aur trading se bahar hai, is par main jawab nahi dunga.\n\n"+capabilityAnswer(ctx,isEnglish(q));
 }
-global.SBTChat={answerChat,KB,detectTF,expertAdvice,isAlertIntent,alertAnswer,capabilityAnswer,lastNewsAnswer};
-if(typeof module!=="undefined"&&module.exports)module.exports={answerChat,KB,detectTF,expertAdvice,isAlertIntent,alertAnswer,capabilityAnswer,lastNewsAnswer};
+global.SBTChat={answerChat,KB,detectTF,expertAdvice,isAlertIntent,alertAnswer,capabilityAnswer,lastNewsAnswer,isFailureOfSwingQuestion,failureSwingAnswer};
+if(typeof module!=="undefined"&&module.exports)module.exports={answerChat,KB,detectTF,expertAdvice,isAlertIntent,alertAnswer,capabilityAnswer,lastNewsAnswer,isFailureOfSwingQuestion,failureSwingAnswer};
 })(typeof window!=="undefined"?window:globalThis);

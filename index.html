@@ -169,7 +169,7 @@ Trade khatam honay par bhi notification aur History record bane ga. High impact 
 <div class="small" style="text-align:center;padding:4px 8px 14px">Educational tool hai — profit ki guarantee nahi, trade ka faisla tumhara apna hai. Rules SBT Lectures 1-33 se hain.</div>
 </main>
 <script src="engine.js"></script>
-<script src="chat.js?v=20261216-expert8"></script>
+<script src="chat.js?v=20261216-fos1"></script>
 <script>
 // ===== Web (Vercel) proxy + browser notifications =====
 // Browser me kuch free sources (Yahoo/FRED/faireconomy/Nasdaq/CFTC/OKX) CORS
@@ -595,6 +595,7 @@ function renderStructureSummary(){try{scanAllActive();}catch(e){}
     +'<br>'+(a.structureInfo&&a.structureInfo.internal&&a.structureInfo.internal.active?'1(i): '+fmt(a.p1&&a.p1.price)+' · 2(i): '+fmt(a.p2&&a.p2.price)+' · 3(i): '+fmt(a.p3&&a.p3.price):'1: '+fmt(a.p1&&a.p1.price)+' · 2: '+fmt(a.p2&&a.p2.price)+' · 3: '+fmt(a.p3&&a.p3.price))
     +(a.nextMinor?'<br><b>Auto structure update:</b> <span class="sub">'+esc(a.nextMinor.note)+'</span>':'')
     +(!a.p1&&a.candidate?'<br><b>Naya structure:</b> <span class="sub">'+esc(a.candidate.note)+'</span>':'')
+    +(a.failureOfSwing?'<br><b>Failure of Swing (Lecture 24):</b> '+(a.failureOfSwing.detected?'<b class="red">HAAN — ho gayi hai.</b> ':a.failureOfSwing.state==='pending-attempt'?'<b>Abhi confirm nahi — attempt chal raha hai / wapas murrna confirm nahi.</b> ':'Nahi hui. ')+'<span class="sub">'+esc(a.failureOfSwing.reason)+'</span>':'')
     +(a.fiveWaves?'<br><b>Five Waves (Lecture 5):</b> '+esc(a.fiveWaves.status):'')
     +'<br><b>Hidden Structure (Lecture 6):</b> '+(a.hiddenStructure?esc(a.hiddenStructure.status):'is timeframe par abhi hidden structure nahi bana — wajah: mother candle ki range ke andar proper five waves 1(a)-2(b)-3(c) tak confirm nahi huin, ya mother invalid ho gayi hai (Lecture 5/6). Jab proper five waves bane gi to chart par 1(a)-5(e) mark hogi, sirf a/b wali marking nahi hogi.')
     +'<br>MB (wick-only): '+(a.mb?fmt(a.mb.bottom)+'–'+fmt(a.mb.top):'—')
