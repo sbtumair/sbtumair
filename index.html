@@ -169,7 +169,7 @@ Trade khatam honay par bhi notification aur History record bane ga. High impact 
 <div class="small" style="text-align:center;padding:4px 8px 14px">Educational tool hai — profit ki guarantee nahi, trade ka faisla tumhara apna hai. Rules SBT Lectures 1-33 se hain.</div>
 </main>
 <script src="engine.js"></script>
-<script src="chat.js?v=20261216-expert3"></script>
+<script src="chat.js?v=20261216-expert4"></script>
 <script>
 // ===== Web (Vercel) proxy + browser notifications =====
 // Browser me kuch free sources (Yahoo/FRED/faireconomy/Nasdaq/CFTC/OKX) CORS
@@ -1092,6 +1092,45 @@ function migrateBell(s,tf){
   return true;
 }
 function toggleBell(id){try{let b=JSON.parse(localStorage.getItem('sbtBells')||'{}');b[id]=!b[id];localStorage.setItem('sbtBells',JSON.stringify(b));if(b[id]&&window.Notification&&Notification.permission==='default')Notification.requestPermission();renderSetups();}catch(e){}}
+
+// ===== Chat se alert (Umair 16 Dec 2026) =====
+// Chat me "alert do jab 5m active hogi" bolne par yahi function bell/watch
+// on karta hai. Setup ho to usi par bell; na ho to timeframe watch — setup
+// bante hi bell khud lag jayegi (checkTfWatch har scan par chalti hai).
+function loadTfWatch(){try{return JSON.parse(localStorage.getItem('sbtTfWatch')||'{}');}catch(e){return{};}}
+function saveTfWatch(o){try{localStorage.setItem('sbtTfWatch',JSON.stringify(o));}catch(e){}}
+function requestNotifyPermission(){
+  try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission();}catch(e){}
+  try{if(window.AndroidBridge&&AndroidBridge.requestNotifyPermission)AndroidBridge.requestNotifyPermission();}catch(e){}
+}
+function setChatAlert(req){
+  const tf=req.tf||curTF,setup=req.setup||null;
+  requestNotifyPermission();
+  if(setup){
+    setup._tf=tf;
+    const b=loadBells();b[setupIdentity(setup,tf)]=true;
+    try{localStorage.setItem('sbtBells',JSON.stringify(b));}catch(e){}
+    const a=tf===curTF?analysis:allTfAnalysis[tf];
+    if(a&&a.setups)updateWatchFor(tf,a.setups,a.cs||candles);
+    if(tabVisible('active'))renderSetups();
+    return true;
+  }
+  const w=loadTfWatch();w[tf]={dir:req.dir||0,at:Date.now()};saveTfWatch(w);
+  return true;
+}
+function checkTfWatch(tf,setups){
+  const w=loadTfWatch();const watch=w[tf];if(!watch)return;
+  const cand=(setups||[]).filter(s=>(s.status==='FORMING'||s.status==='ACTIVE')&&(!watch.dir||s.dir===watch.dir));
+  if(!cand.length)return;
+  const b=loadBells();
+  cand.forEach(s=>{s._tf=tf;b[setupIdentity(s,tf)]=true;});
+  try{localStorage.setItem('sbtBells',JSON.stringify(b));}catch(e){}
+  delete w[tf];saveTfWatch(w);
+  const s0=cand[0];const pl=s0.status==='ACTIVE'?s0:(s0.planned||{});
+  notifyStage(s0,'bellset','SBT Umair — 🔔 '+tf+' par setup ban gaya, bell lag gayi',
+    setupHead(s0,tf)+' '+s0.status+' | Planned Entry '+fmt(pl.entry)+' SL '+fmt(pl.sl)+' TP '+fmt(pl.tp1)
+    +' — ACTIVE honay par notification milega. Abhi trade nahi leni.');
+}
 function setupCard(s){
   const tf=s._tf||curTF;
   const buy=s.dir===1;
@@ -1190,7 +1229,7 @@ async function scanAllActive(){
         const a=SBTEngine.analyze(acs,zones,{tf:tf});
         (a.setups||[]).forEach(x=>{x._tf=tf;x._testT=(x.testIdx!=null&&acs[x.testIdx])?acs[x.testIdx].t:null;x._entryT=(x.entryIdx!=null&&acs[x.entryIdx])?acs[x.entryIdx].t:x._testT;});
         updateLifecycle(a.setups||[],tf,cs);
-        updateWatchFor(tf,a.setups||[],acs);
+        checkTfWatch(tf,a.setups||[]);updateWatchFor(tf,a.setups||[],acs);
         allTfAnalysis[tf]=a;summary[tf]=(a.setups||[]).length?(a.setups||[]).map(x=>x.status+' '+x.model+' '+(x.dir===1?'BUY':'SELL')).join(' · '):(a.noSetupReason||'koi setup nahi');
         (a.setups||[]).filter(x=>x.status==='ACTIVE').forEach(x=>{found.push(x);maybeAlert(x,tf);});
         (a.setups||[]).filter(x=>x.status==='CLOSED').forEach(x=>{foundClosed.push(x);});
@@ -1277,7 +1316,7 @@ function renderSetups(){
   const ss=analysis.setups||[];
   ss.forEach(x=>{x._tf=curTF;const acs=analysis.cs||candles;x._testT=(x.testIdx!=null&&acs[x.testIdx])?acs[x.testIdx].t:null;x._entryT=(x.entryIdx!=null&&acs[x.entryIdx])?acs[x.entryIdx].t:x._testT;});
   updateLifecycle(ss,curTF,candles);
-  ss.forEach(s=>maybeAlert(s,curTF));
+  checkTfWatch(curTF,ss);ss.forEach(s=>maybeAlert(s,curTF));
   // Multi-TF ACTIVE scan sirf Trades tab khula ho tab — TwelveData credits bachane ke liye.
   const tradesEl=document.getElementById('tab-active');
   if(tradesEl&&!tradesEl.classList.contains('hidden'))scanAllActive();
@@ -1570,6 +1609,22 @@ function renderServerFundamentals(d,out){
   let newsScore=0;const newsLines=[];
   (d.news||[]).filter(e=>e.actual&&e.forecast).slice(-8).forEach(e=>{const a=parseFloat(String(e.actual).replace(/[^0-9.\-]/g,'')),f=parseFloat(String(e.forecast).replace(/[^0-9.\-]/g,''));if(!isFinite(a)||!isFinite(f))return;let pts=a>f?1:a<f?-1:0;if(/unemployment|claims/i.test(e.title))pts=-pts;newsScore+=pts;newsLines.push(e.title+': actual '+e.actual+' vs forecast '+e.forecast+' → '+(pts>0?'+1':pts<0?'-1':'0'));});
   if(newsLines.length)html+='<b>Is haftay news surprise score: '+(newsScore>0?'+':'')+newsScore+'</b><br>'+newsLines.map(esc).join('<br>')+'<br>';
+
+  // Currency Strength Meter — server khud calculate karta hai (28 crosses)
+  const st=d.strength;
+  if(st&&st.totals){
+    const cell=v=>v==null?'<td style="background:#374151">·</td>':v>0?'<td style="background:#14532d;color:#86efac">▲</td>':v<0?'<td style="background:#7f1d1d;color:#fca5a5">▼</td>':'<td style="color:#9ca3af">–</td>';
+    const tot=v=>'<td style="font-weight:700;background:'+(v>=3?'#14532d':v<=-3?'#7f1d1d':'#374151')+'">'+(v>0?'+':'')+v+'</td>';
+    html+='<div style="margin-top:10px"><b>Currency Strength Meter</b> <span style="color:#f59e0b">(TREND ONLY — information hai, signal NAHI)</span><br>';
+    html+='<span class="small">Har row currency ka trend har column currency ke against. Total +7 sab se strong, -7 sab se weak. +3 ya zyada broad strength, -3 ya neeche broad weakness, beech me neutral/range. Method: '+esc(st.method||'')+' ('+esc(st.date||'')+')</span>';
+    html+='<div style="overflow-x:auto"><table style="border-collapse:collapse;text-align:center;font-size:12px;margin-top:6px"><tr><th></th>'+st.currencies.map(c=>'<th style="padding:3px 6px">'+c+'</th>').join('')+'<th style="padding:3px 6px">Total</th></tr>';
+    st.currencies.forEach(a=>{ html+='<tr><th style="padding:3px 6px;text-align:left">'+a+'</th>'+st.currencies.map(b=>cell(st.matrix[a][b])).join('')+tot(st.totals[a])+'</tr>'; });
+    html+='</table></div>';
+    html+='<b>Daily change (score kal → aaj):</b> '+st.currencies.map(c=>{const y=st.totalsYesterday[c],n=st.totals[c];return c+' '+(y>0?'+':'')+y+' → '+(n>0?'+':'')+n+(n!==y?' ('+(n>y?'▲':'▼')+Math.abs(n-y)+')':'');}).join(' · ')+'<br>';
+    html+='<b>Sab se strong: '+esc(st.strongest)+' ('+(st.totals[st.strongest]>0?'+':'')+st.totals[st.strongest]+') · Sab se weak: '+esc(st.weakest)+' ('+(st.totals[st.weakest]>0?'+':'')+st.totals[st.weakest]+')</b> — trend ke hisab se '+esc(st.strongest)+'/'+esc(st.weakest)+' pair me strength '+esc(st.strongest)+' ki taraf hai, lekin entry sirf apne SBT structure/model se, ye meter signal nahi.<br>';
+    const usd=st.totals.USD;
+    html+='<b>Gold ke liye USD strength:</b> USD score '+(usd>0?'+':'')+usd+' — '+(usd>=3?'dollar broad strong hai, aam tor par gold par pressure aata hai':usd<=-3?'dollar broad weak hai, aam tor par gold ko support milta hai':'dollar neutral hai, gold par currency strength se wazeh pressure/support nahi')+' (background information, Lecture 30/32).</div>';
+  } else html+='<div style="margin-top:10px"><b>Currency Strength Meter:</b> data abhi nahi aaya — auto dobara try hoga (information hai, signal nahi).</div>';
   const total=score+newsScore;
   html+='<div style="margin-top:8px;padding:8px;border:1px solid #f59e0b;border-radius:8px"><b>Ab kya expect hai (information, signal NAHI):</b> ';
   const parts=[];
@@ -1946,9 +2001,9 @@ function chatBubble(who,text){
 }
 function initChat(){
   if(chatInitDone)return;chatInitDone=true;
-  const quick=['Abhi trade lun ya wait karun?','M5 par buy banti hai ya nahi?','H1 ka bias kya hai wajah ke saath?','Active trades konsi chal rahi hain?','Model 7B kya hai?','Fundamentals se ab kya expect hai?'];
+  const quick=['Abhi trade lun ya wait karun?','M5 par buy banti hai ya nahi?','H1 ka bias kya hai wajah ke saath?','Active trades konsi chal rahi hain?','Model 7B kya hai?','Fundamentals se ab kya expect hai?','M5 par alert laga do jab active hogi'];
   document.getElementById('chatQuick').innerHTML=quick.map(q=>'<button onclick="askChat(this.textContent)">'+esc(q)+'</button>').join('');
-  chatBubble('sbt','Assalam o alaikum Umair. Main expert advisor hun — live analysis aur SBT lectures ke rules se mashwara deta hun. Poochho: abhi trade lun ya wait karun? Ya M5 par buy banti hai ya nahi?');
+  chatBubble('sbt','Assalam o alaikum Umair. Main expert advisor hun — live analysis aur SBT lectures ke rules se mashwara deta hun. Poochho: abhi trade lun ya wait karun? Ya M5 par buy banti hai ya nahi? Alert chahiye to bolo: M5 par alert laga do.');
   scanAllActive();loadAutoFundamentals(false); // har TF analysis + fundamentals chat ke liye tayyar
 }
 function askChat(q){document.getElementById('chatInput').value=q;sendChat();}
@@ -1960,7 +2015,7 @@ function sendChat(){
   let htfText='';
   try{const notes=(levelInfo&&levelInfo.notes)||[];if(notes.length)htfText=notes.map(n=>typeof n==='string'?n:((n.title?n.title+': ':'')+(n.range?n.range+' ':'')+(n.note||''))).join('\n');}catch(e){}
   let ans;
-  try{ans=SBTChat.answerChat(q,{symbol:curSymbol[0],price:spot,tf:curTF,analyses:analyses,fundText:chatFundText,htfText:htfText,news:upcomingNews});}
+  try{ans=SBTChat.answerChat(q,{symbol:curSymbol[0],price:spot,tf:curTF,analyses:analyses,fundText:chatFundText,htfText:htfText,news:upcomingNews,setAlert:setChatAlert});}
   catch(e){ans='Jawab banane me masla aaya — dobara try karo.';}
   chatBubble('sbt',ans);
   if(!Object.keys(allTfAnalysis).length)scanAllActive();
