@@ -63,15 +63,18 @@ function norm(q){return String(q||"").toLowerCase()
  .replace(/شفٹ/g," shift ").replace(/ایکٹیو/g," active ").replace(/فارمنگ/g," forming ")
  .replace(/[^a-z0-9\u0600-\u06FF ]/g," ").replace(/\s+/g," ").trim();}
 function detectTF(q,fallback){
- if(/\bm5\b|5 ?min|paanch minute/.test(q))return "M5";
- if(/\bm15\b|15 ?min|pandrah/.test(q))return "M15";
- if(/\bm30\b|30 ?min|tees minute|aadha ghanta/.test(q))return "M30";
- if(/\bh2\b|2 ?hour|2 ?ghant/.test(q))return "H2";
- if(/\bh4\b|4 ?hour|chaar ghant/.test(q))return "H4";
- if(/\bh1\b|1 ?hour|ek ghanta|hourly/.test(q))return "H1";
- if(/\bd1\b|daily|rozana/.test(q))return "D1";
- if(/\bw1\b|weekly|hafta/.test(q))return "W1";
+ if(/\bm15\b|\b15m\b|15 ?min|pandrah/.test(q))return "M15";
+ if(/\bm30\b|\b30m\b|30 ?min|tees minute|aadha ghanta/.test(q))return "M30";
+ if(/\bm5\b|\b5m\b|5 ?min|paanch minute/.test(q))return "M5";
+ if(/\bh2\b|\b2h\b|2 ?hour|2 ?ghant/.test(q))return "H2";
+ if(/\bh4\b|\b4h\b|4 ?hour|chaar ghant/.test(q))return "H4";
+ if(/\bh1\b|\b1h\b|1 ?hour|ek ghanta|hourly/.test(q))return "H1";
+ if(/\bd1\b|\b1d\b|daily|rozana/.test(q))return "D1";
+ if(/\bw1\b|\b1w\b|weekly|hafta/.test(q))return "W1";
  return fallback||"H1";
+}
+function hasExplicitTF(q){
+ return /\b(m5|5m|m15|15m|m30|30m|h1|1h|h2|2h|h4|4h|d1|1d|w1|1w)\b|5 ?min|15 ?min|30 ?min|1 ?hour|2 ?hour|4 ?hour|ghant|daily|weekly|hourly|rozana|hafta|pandrah|aadha ghanta/.test(q);
 }
 function fmt(n){return n==null||!isFinite(n)?"—":Number(n).toFixed(2);}
 function setupLine(s,tf){
@@ -217,6 +220,24 @@ function answerChat(question,ctx){
    const askedDir=/\b(buy|long)\b/.test(q)&&!/\b(sell|short)\b/.test(q)?1:(/\b(sell|short)\b/.test(q)&&!/\b(buy|long)\b/.test(q)?-1:0);
    return expertAdvice(tf,a,ctx,askedDir,isEnglish(q));
  }
+ // Aam phrasing bhi live expert jawab de (Umair 16 Dec: "mujhy 5m pr btao"
+ // par lectures-wala inkar aa raha tha). "5m pr btao", "m5 ka batao",
+ // "h1 par kya hai", sirf timeframe naam, "gold ka batao", "kya scene hai"
+ // — ye sab live haal ka sawal hai, lecture definition nahi.
+ // Lekin specific topic (model/bos/lecture...) ho to lecture jawab hi jaye.
+ const topicQ=/model|lecture|bos|mss|inducement|turtle|fvg|order block|mitigation|hidden|minor|fib|breakeven|risk|lot|cot|vix|fundamental|news|demand|supply|condition|sentiment|psychology|backtest|overextended|directional|five waves|qml|breaker|kya hota|matlab|define|definition/.test(q);
+ if(!topicQ){
+   const filler=new Set(["mujhy","mujhe","mujh","ko","pr","par","per","ka","ki","ke","btao","batao","bata","btayen","bataen","do","samjhao","samjha","kya","hai","h","scene","haal","update","gold","xau","xauusd","market","abhi","chal","raha","rahi","kaisi","kaisa","bhai","zara","please","tell","me","about","what","is","the","on","in","of","m5","5m","m15","15m","m30","30m","h1","1h","h2","2h","h4","4h","d1","1d","w1","1w","minute","min","hour","ghanta","ghante"]);
+   const rest=q.split(" ").filter(w=>w&&!filler.has(w));
+   const bareTF=hasExplicitTF(q)&&rest.length===0;
+   const tellMe=/\b(btao|batao|bata do|btayen|bataen|samjhao|tell me)\b/.test(q)&&(hasExplicitTF(q)||/\bgold\b|xau|scene|haal|market/.test(q)||rest.length===0);
+   const sceneQ=/\b(scene|haal)\b|kya chal raha|market (kaisi|kaisa)|gold (kaisi|kaisa)|update (do|batao|btao)/.test(q);
+   const goldQ=/\b(gold|xau|xauusd)\b/.test(q)&&rest.length===0;
+   const tfKyaHai=hasExplicitTF(q)&&/\bkya hai\b|\bpar kya\b|\bpr kya\b/.test(q);
+   if(bareTF||tellMe||sceneQ||goldQ||tfKyaHai){
+     return expertAdvice(tf,a,ctx,0,isEnglish(q));
+   }
+ }
  // Live sawal
  if(/bias|direction|shift|bearish|bullish|trend|structure.*(kya|haal)|side/.test(q)&&!/model|kya hota|define|matlab/.test(q)){
    return biasAnswer(tf,a,ctx);
@@ -260,7 +281,7 @@ function answerChat(question,ctx){
  let best=null,bestScore=0;
  KB.forEach(k=>{
    const hay=(k[0]+" "+k[1]).toLowerCase();let score=0;
-   words.forEach(w=>{if(k[0].includes(w))score+=3;else if(hay.includes(w))score+=1;});
+   words.forEach(w=>{if(k[0].split(" ").includes(w))score+=5;else if(k[0].includes(w))score+=3;else if(hay.includes(w))score+=1;});
    if(score>bestScore){bestScore=score;best=k;}
  });
  if(best&&bestScore>=4)return best[1];
