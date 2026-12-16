@@ -515,6 +515,6 @@ function answerChat(question,ctx){
  }
  return "Ye topic SBT Lectures 1-33 aur trading se bahar hai, is par main jawab nahi dunga.\n\n"+capabilityAnswer(ctx,isEnglish(q));
 }
-global.SBTChat={answerChat,KB,detectTF,expertAdvice,isAlertIntent,alertAnswer,capabilityAnswer,lastNewsAnswer,isFailureOfSwingQuestion,failureSwingAnswer};
-if(typeof module!=="undefined"&&module.exports)module.exports={answerChat,KB,detectTF,expertAdvice,isAlertIntent,alertAnswer,capabilityAnswer,lastNewsAnswer,isFailureOfSwingQuestion,failureSwingAnswer};
+global.SBTChat={answerChat,KB,detectTF,norm,expertAdvice,isAlertIntent,alertAnswer,capabilityAnswer,lastNewsAnswer,isFailureOfSwingQuestion,failureSwingAnswer};
+if(typeof module!=="undefined"&&module.exports)module.exports={answerChat,KB,detectTF,norm,expertAdvice,isAlertIntent,alertAnswer,capabilityAnswer,lastNewsAnswer,isFailureOfSwingQuestion,failureSwingAnswer};
 })(typeof window!=="undefined"?window:globalThis);

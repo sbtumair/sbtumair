@@ -1213,12 +1213,46 @@ function setupCard(s){
   return html+'</div>';
 }
 // ===== Trades: ACTIVE har timeframe se, FORMING sirf selected TF =====
-let allActiveTrades=[],allClosedTrades=[],allFormingTrades=[],allActiveScanAt=0,allActiveScanning=false,allActiveScanKey='',allTfSummary={},allTfAnalysis={},chatFundText='',chatLastNews=null;
+let allActiveTrades=[],allClosedTrades=[],allFormingTrades=[],allActiveScanAt=0,allActiveScanning=false,allActiveScanKey='',allTfSummary={},allTfAnalysis={},chatFundText='',chatLastNews=null,allActiveScanPromise=null;
 const TRADE_TFS=['M5','M15','M30','H1','H2','H4','D1','W1'];
-async function scanAllActive(){
+function scanAllActive(){
   const key=curFeed+'|'+curSymbol[0];
-  if(allActiveScanning)return;
-  if(allActiveScanKey===key&&Date.now()-allActiveScanAt<45000)return;
+  if(allActiveScanning&&allActiveScanPromise)return allActiveScanPromise;
+  if(allActiveScanKey===key&&Date.now()-allActiveScanAt<45000)return Promise.resolve();
+  allActiveScanPromise=scanAllActiveInner(key);
+  return allActiveScanPromise;
+}
+async function scanSingleTf(tf){
+  // Chat ke liye: jo timeframe scan me nahi aaya, use khud load karo
+  if(tf===curTF&&analysis)return analysis;
+  const res=await fetchCandlesFor(tf,curFeed,false,curFeed==='exness'?60:900);
+  let cs=res.cs.slice(-400);
+  const lastC=cs[cs.length-1];
+  const forming=lastC&&Date.now()/1000<lastC.t+(TFPERIOD[tf]||3600)&&Date.now()/1000>=lastC.t;
+  const acs=forming&&cs.length>31?cs.slice(0,-1):cs;
+  if(acs.length<30)throw new Error(tf+' candles kam');
+  const rank={'H4':4,'Daily':5,'Weekly':6};
+  const curRank={'M5':0,'M15':1,'M30':2,'H1':3,'H2':3.5,'H4':4,'D1':5,'W1':6}[tf];
+  const zones=htfZones.filter(x=>rank[x.tf]>curRank);
+  const a=SBTEngine.analyze(acs,zones,{tf:tf,nextCandle:forming?lastC:(spot&&Date.now()/1000<lastC.t+2*(TFPERIOD[tf]||3600)?{o:spot}:null)});
+  (a.setups||[]).forEach(x=>{x._tf=tf;x._testT=(x.testIdx!=null&&acs[x.testIdx])?acs[x.testIdx].t:null;x._entryT=(x.entryIdx!=null&&acs[x.entryIdx])?acs[x.entryIdx].t:x._testT;});
+  updateLifecycle(a.setups||[],tf,cs);
+  checkTfWatch(tf,a.setups||[]);updateWatchFor(tf,a.setups||[],acs);
+  allTfAnalysis[tf]=a;
+  allTfSummary[tf]=(a.setups||[]).length?(a.setups||[]).map(x=>x.status+' '+x.model+' '+(x.dir===1?'BUY':'SELL')).join(' \u00b7 '):(a.noSetupReason||'koi setup nahi');
+  return a;
+}
+async function ensureChatAnalyses(askedTf){
+  // Pehle chal raha scan mukammal honay do, phir jo TF reh gaya khud load
+  try{await scanAllActive();}catch(e){}
+  const order=[askedTf].concat(TRADE_TFS.filter(t=>t!==askedTf));
+  for(const tf of order){
+    const have=tf===curTF?analysis:allTfAnalysis[tf];
+    if(have&&have.failureOfSwing)continue;
+    try{await scanSingleTf(tf);}catch(e){/* ek TF fail ho to baqi try karo */}
+  }
+}
+async function scanAllActiveInner(key){
   allActiveScanning=true;
   const found=[];const foundClosed=[];const foundForming=[];const summary={};
   try{
@@ -1252,7 +1286,7 @@ async function scanAllActive(){
       if(anyOk){allActiveScanKey=key;allActiveScanAt=Date.now();}else{allActiveScanKey='';allActiveScanAt=0;setTimeout(()=>{if(tabVisible('active'))scanAllActive();},30000);}
       renderSetups();
     }
-  }finally{allActiveScanning=false;}
+  }finally{allActiveScanning=false;allActiveScanPromise=null;}
 }
 function finishedTradesHtml(engineClosed){
   const fromLife=loadLifecycle().filter(r=>r.status==='CLOSED'&&r.symbol===curSymbol[0]);
@@ -2023,9 +2057,22 @@ function initChat(){
   scanAllActive();loadAutoFundamentals(false); // har TF analysis + fundamentals chat ke liye tayyar
 }
 function askChat(q){document.getElementById('chatInput').value=q;sendChat();}
-function sendChat(){
+async function sendChat(){
   const inp=document.getElementById('chatInput');const q=(inp.value||'').trim();if(!q)return;
   inp.value='';chatBubble('me',q);
+  // Jawab se pehle har timeframe ka scan state lazmi: jo load nahi,
+  // Chat khud load karega — "load nahi hua" wala jawab nahi aayega
+  // jab ke Trades/Chart par wahi timeframe loaded ho.
+  const askedTf=(window.SBTChat&&SBTChat.detectTF)?SBTChat.detectTF(SBTChat.norm?SBTChat.norm(q):q.toLowerCase(),curTF):curTF;
+  const haveAsked=askedTf===curTF?analysis:allTfAnalysis[askedTf];
+  if(!haveAsked||!haveAsked.failureOfSwing||Object.keys(allTfAnalysis).length<TRADE_TFS.length-1){
+    const waitBubble=document.createElement('div');
+    waitBubble.id='chatWait';waitBubble.style.cssText='margin:8px 0;padding:10px;border-radius:12px;background:#1f2937;margin-right:32px;font-size:14px';
+    waitBubble.textContent='SBT: '+askedTf+' samait har timeframe ka live scan load kar raha hun, ek minute…';
+    const log=document.getElementById('chatLog');if(log){log.appendChild(waitBubble);log.scrollTop=log.scrollHeight;}
+    try{await ensureChatAnalyses(askedTf);}catch(e){}
+    const wb=document.getElementById('chatWait');if(wb)wb.remove();
+  }
   const analyses=Object.assign({},allTfAnalysis);
   if(analysis)analyses[curTF]=analysis;
   let htfText='';
@@ -2034,7 +2081,6 @@ function sendChat(){
   try{ans=SBTChat.answerChat(q,{symbol:curSymbol[0],price:spot,tf:curTF,analyses:analyses,fundText:chatFundText,htfText:htfText,news:upcomingNews,lastNews:chatLastNews,setAlert:setChatAlert});}
   catch(e){ans='Jawab banane me masla aaya — dobara try karo.';}
   chatBubble('sbt',ans);
-  if(!Object.keys(allTfAnalysis).length)scanAllActive();
 }
 const LEARN=[
 ['Lecture 1 — Basics','Pehle demo, real account nahi. Exotic pairs trade nahi karne. Bid/ask/spread aur pip calculation lazmi. Analysis TradingView par, execution MT4/MT5 par. London + New York overlap me sab se zyada movement.'],
