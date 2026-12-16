@@ -112,12 +112,76 @@ async function currencyStrength(){
   return computeStrength(usdVal);
 }
 
+
+// ===== Pichli high-impact USD news: actual vs forecast (Nasdaq calendar) =====
+// ForexFactory weekly JSON me actual field hi nahi hota, is liye advisor
+// "pichli news ka result available nahi" kehta tha. Nasdaq free calendar me
+// actual + consensus hota hai. date param se ek din pehle ke ET events aate
+// hain (live test 16 Dec 2026: date=16 par 15 Dec ke PPI actual mile).
+const NEWS_HI = /core ppi|\bppi\b|core cpi|\bcpi\b|payroll|non-?farm|fomc|interest rate|fed funds|\bgdp\b|\bpce\b|retail sales|unemployment|jobless claims|initial claims|\bpmi\b|consumer sentiment|consumer confidence|\badp\b|jolts|durable goods|ism/i;
+function newsNum(v){ const n=parseFloat(String(v||'').replace(/&nbsp;/g,' ').replace(/[^0-9.\-]/g,'')); return isFinite(n)?n:null; }
+function newsEffect(title, pts){
+  // pts +1 = USD ke liye strong surprise, -1 = weak (Lecture 31 scoring)
+  if(pts===0) return 'forecast ke barabar aayi — surprise nahi, USD/gold par wazeh asar nahi';
+  const infl=/ppi|cpi|pce|inflation/i.test(title);
+  if(pts>0) return infl
+    ? 'inflation umeed se zyada — hawkish, Fed rates unche rakh sakta hai, USD strong, gold par pressure (Lecture 32)'
+    : 'data umeed se strong — USD strong honay ka ishara, gold par pressure (Lecture 30/31)';
+  return infl
+    ? 'inflation umeed se kam — dovish, rate cut ki umeed barhti hai, USD weak, gold ko support (Lecture 32)'
+    : 'data umeed se weak — USD weak honay ka ishara, gold ko support (Lecture 30/31)';
+}
+function parseNasdaqNews(rows, etDate){
+  // rows: Nasdaq data.rows, etDate: in events ki ET date (YYYY-MM-DD)
+  const out=[];
+  (rows||[]).filter(x=>x.country==='United States').forEach(x=>{
+    const title=String(x.eventName||'').replace(/&nbsp;/g,' ').trim();
+    if(!NEWS_HI.test(title)) return;
+    const clean=v=>String(v||'').replace(/&nbsp;/g,' ').trim();
+    const actual=clean(x.actual), forecast=clean(x.consensus), previous=clean(x.previous);
+    const a=newsNum(actual), f=newsNum(forecast);
+    if(a==null||f==null) return; // sirf release shuda, forecast wali news
+    const m=String(x.gmt||'').match(/^(\d{1,2}):(\d{2})/);
+    // ET wall time ko UTC me badlo (Intl se offset, DST samait)
+    let t=null;
+    if(m){
+      const wall=Date.UTC(+etDate.slice(0,4),+etDate.slice(5,7)-1,+etDate.slice(8,10),+m[1],+m[2]);
+      const dtf=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour12:false,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      const parts={}; dtf.formatToParts(new Date(wall)).forEach(y=>parts[y.type]=y.value);
+      const asUTC=Date.UTC(+parts.year,+parts.month-1,+parts.day,+parts.hour%24,+parts.minute,+parts.second);
+      t=wall-(asUTC-wall);
+    }
+    let pts=a>f?1:a<f?-1:0;
+    if(/unemployment|claims/i.test(title)) pts=-pts; // zyada berozgari = USD weak
+    out.push({title, t, actual, forecast, previous, pts, effect:newsEffect(title,pts)});
+  });
+  return out;
+}
+async function lastNews(){
+  const seen={}, events=[];
+  for(const add of [1,0,-1,-2]){
+    const param=new Date(Date.now()+add*864e5).toISOString().slice(0,10);
+    const etDate=new Date(Date.now()+(add-1)*864e5).toISOString().slice(0,10);
+    const txt=await getText('https://api.nasdaq.com/api/calendar/economicevents?date='+param,15000);
+    let rows=[]; try{ rows=(JSON.parse(txt).data||{}).rows||[]; }catch(e){}
+    parseNasdaqNews(rows,etDate).forEach(e=>{
+      const key=e.t+'|'+e.title+'|'+e.actual;
+      if(seen[key])return; seen[key]=1; events.push(e);
+    });
+  }
+  const now=Date.now();
+  const released=events.filter(e=>e.t&&e.t<now).sort((a,b)=>b.t-a.t).slice(0,8);
+  if(!released.length) return null;
+  return { events:released, score:released.reduce((s,e)=>s+e.pts,0),
+    source:'Nasdaq economic calendar (actual vs consensus)' };
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Cache-Control', 's-maxage=900, stale-while-revalidate=3600');
   if (CACHE && Date.now() - CACHE_T < 15 * 60 * 1000) { res.status(200).json(CACHE); return; }
   const enc = encodeURIComponent;
-  const [vixT, tnxT, dxyT, cotT, oiT, newsT, vixF, tnxF, dxyF, strength, ...fred] = await Promise.all([
+  const [vixT, tnxT, dxyT, cotT, oiT, newsT, vixF, tnxF, dxyF, strength, lastNewsOut, ...fred] = await Promise.all([
     getText('https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX?range=5d&interval=1d'),
     getText('https://query1.finance.yahoo.com/v8/finance/chart/%5ETNX?range=5d&interval=1d'),
     getText('https://query1.finance.yahoo.com/v8/finance/chart/DX-Y.NYB?range=5d&interval=1d'),
@@ -128,6 +192,7 @@ module.exports = async (req, res) => {
     getText('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10&cosd=' + new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10)),
     getText('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DTWEXBGS&cosd=' + new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10)),
     currencyStrength().catch(()=>null),
+    lastNews().catch(()=>null),
     ...FRED.map(fredSeries),
   ]);
   let vix = yahooLast(vixT), tnx = yahooLast(tnxT), dxy = yahooLast(dxyT);
@@ -147,10 +212,13 @@ module.exports = async (req, res) => {
   try { news = (JSON.parse(newsT) || []).filter(e => e.country === 'USD'); } catch (e) {}
   if (CACHE) fred.forEach((f,i)=>{ if(f.score==null && CACHE.fred[i] && CACHE.fred[i].score!=null) fred[i]=CACHE.fred[i]; });
   let strengthOut = strength || (CACHE && CACHE.strength) || null;
-  const out = { asOf: new Date().toISOString(), vix, tnx, dxy, dxyLabel, cot, oi, fred, news, strength: strengthOut };
+  const lastNewsFinal = lastNewsOut || (CACHE && CACHE.lastNews) || null;
+  const out = { asOf: new Date().toISOString(), vix, tnx, dxy, dxyLabel, cot, oi, fred, news, strength: strengthOut, lastNews: lastNewsFinal };
   CACHE = out; CACHE_T = Date.now();
   res.status(200).json(out);
 };
 
 module.exports.computeStrength = computeStrength;
+module.exports.parseNasdaqNews = parseNasdaqNews;
+module.exports.newsEffect = newsEffect;
 module.exports.trendScore = trendScore;
