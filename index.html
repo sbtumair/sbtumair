@@ -579,6 +579,7 @@ function renderStructureSummary(){try{scanAllActive();}catch(e){}
     +(a.nextMinor?'<br><b>Auto structure update:</b> <span class="sub">'+esc(a.nextMinor.note)+'</span>':'')
     +(!a.p1&&a.candidate?'<br><b>Naya structure:</b> <span class="sub">'+esc(a.candidate.note)+'</span>':'')
     +(a.fiveWaves?'<br><b>Five Waves (Lecture 5):</b> '+esc(a.fiveWaves.status):'')
+    +'<br><b>Hidden Structure (Lecture 6):</b> '+(a.hiddenStructure?esc(a.hiddenStructure.status):'is timeframe par abhi koi hidden structure nahi bana — mother candle ki range ke andar anti-directional ABC bane to yahan aur chart par HS a/b/c mark hoga.')
     +'<br>MB (wick-only): '+(a.mb?fmt(a.mb.bottom)+'–'+fmt(a.mb.top):'—')
     +' · Area of 2: '+(a.zone2?fmt(a.zone2.bottom)+'–'+fmt(a.zone2.top):'—')
     +'<br>Dealing Range: '+(a.dealingRange?fmt(a.dealingRange.bottom)+'–'+fmt(a.dealingRange.top):'—')
@@ -593,7 +594,7 @@ function renderStructureSummary(){try{scanAllActive();}catch(e){}
   if(a.inducements&&a.inducements.length)html+='<br>Inducement: '+a.inducements.map(z=>esc(z.label)+' '+fmt(z.bottom)+'–'+fmt(z.top)).join(' · ');
   html+='<br><br><b>Lecture 16 Conditions ('+curTF+'):</b>';
   a.conditions.forEach(c=>{
-    html+='<br>'+(c.pass?'✅':'❌')+' <b>'+esc(c.label)+'</b> — '+esc(c.detail);
+    html+='<br>'+(c.pass?'✅ CLEAR (ye masla nahi hai)':'❌ LAGI HAI (direct trade nahi)')+' <b>'+esc(c.label)+'</b> — '+esc(c.detail);
   });
   if(a.guidance&&a.guidance.length){
     html+='<br><br><b>Lecture 26-33 Guidance:</b>';
@@ -750,6 +751,24 @@ if(showMark.waves&&a.fiveWaves&&((a.fiveWaves.points&&a.fiveWaves.points.length)
       addLabel(pt.label,above?pt.y-10:pt.y+20,'#e9d5ff',pt.x-14);
     });
     addLabel(fw.complete?'Five Waves 1-2-3-4-5 COMPLETE — MSS (Lecture 5)':'Five Waves: '+fw.legs+' confirm, '+(fw.legs+1)+'wi ban rahi (Lecture 5)',20,'#e9d5ff',8);
+  }
+}
+
+// Hidden Structure marking (Lecture 6): mother range box + HS a/b/c points
+if(a.hiddenStructure&&a.hiddenStructure.points){
+  const hs=a.hiddenStructure;
+  const x1=(hs.motherIdx-off)*bw, x2=((hs.points[hs.points.length-1].idx)-off)*bw+bw;
+  if(x2>=0&&x1<=candleW){
+    x.strokeStyle='rgba(45,212,191,0.9)';x.setLineDash([4,3]);x.lineWidth=1.5;
+    x.strokeRect(Math.max(0,x1),Y(hs.rangeTop),Math.min(candleW,x2)-Math.max(0,x1),Math.max(2,Y(hs.rangeBot)-Y(hs.rangeTop)));
+    x.setLineDash([]);x.lineWidth=1;
+    hs.points.forEach((pt,k)=>{
+      const px=(pt.idx-off)*bw+bw/2, py=Y(pt.price);
+      if(px<0||px>candleW)return;
+      x.fillStyle='#2dd4bf';x.beginPath();x.arc(px,py,4,0,Math.PI*2);x.fill();
+      addLabel('HS '+['a','b','c'][k]+' '+pt.price.toFixed(2),py-12,'#99f6e4',px-20);
+    });
+    addLabel(hs.complete?'Hidden Structure ABC (Lecture 6)':'Hidden Structure ban raha (Lecture 6)',36,'#99f6e4',8);
   }
 }
 // Internal/main swing points par wazeh label: 1(i)-2(i)-3(i) ya 1-2-3
@@ -1508,10 +1527,68 @@ function applyFundFields(f){if(!f)return;try{
   if(f.cot){document.getElementById('cotLong').value=f.cot.long;document.getElementById('cotShort').value=f.cot.short;if(f.cot.prevNet!=null)document.getElementById('cotPrev').value=f.cot.prevNet;if(typeof calcCot==='function')calcCot();}
   calcFundamentals();calcVix();calcInflation();
 }catch(e){}}
+
+function renderServerFundamentals(d,out){
+  const fmt=n=>n==null?'—':Math.round(n).toLocaleString('en-US');
+  const vix=d.vix,tnx=d.tnx,dxy=d.dxy,cot=d.cot,oi=d.oi;
+  let html='';
+  html+='<b>Risk Environment:</b> '+(vix?('VIX '+vix.v.toFixed(2)+' — '+(vix.v>20?'<span class="red">20 se upar, fear / Risk Off</span>':'20 se neeche, confidence / Risk On')+' (Lecture 30)'):'VIX data nahi aaya')+'<br>';
+  html+='<b>US10Y Yield:</b> '+(tnx?(tnx.v.toFixed(2)+'%'+(tnx.prev!=null?' ('+(tnx.v>=tnx.prev?'upar':'neeche')+' kal se) — yield upar = dollar strong, gold par pressure (Lecture 32)':'')):'data nahi aaya')+'<br>';
+  html+='<b>'+esc(d.dxyLabel||'Dollar Index (DXY)')+':</b> '+(dxy?dxy.v.toFixed(2)+(dxy.prev!=null?' ('+(dxy.v>=dxy.prev?'strong':'weak')+' kal se)':''):'data nahi aaya')+'<br>';
+  if(cot)html+='<b>COT Gold (CFTC, '+cot.date+' report, Friday release lag):</b> Non-Commercial Long '+fmt(cot.long)+', Short '+fmt(cot.short)+', <b>Net '+(cot.net>=0?'+':'')+fmt(cot.net)+'</b>'+(cot.prevNet!=null?' (pichli report '+(cot.prevNet>=0?'+':'')+fmt(cot.prevNet)+', change '+(cot.net-cot.prevNet>=0?'+':'')+fmt(cot.net-cot.prevNet)+' — '+(cot.net>cot.prevNet?'accumulation barh rahi hai':'distribution/profit taking')+')':'')+'<br><b>COMEX Open Interest:</b> '+fmt(cot.oi)+' contracts (change '+(cot.oiChange>=0?'+':'')+fmt(cot.oiChange)+')<br>';
+  else html+='<b>COT Gold / COMEX Open Interest:</b> data abhi nahi aaya — auto dobara try hoga<br>';
+  if(oi)html+='<b>OKX Gold Open Interest:</b> $'+(oi.usd/1e6).toFixed(1)+'M ('+fmt(oi.ccy)+' oz) — OI barhna = nayi positions, girna = positions band ho rahi hain<br>';
+  else html+='<b>OKX Gold Open Interest:</b> data abhi nahi aaya — auto dobara try hoga<br>';
+  // Space wali 9 FRED rows, sector ke hisab se, score ke saath
+  let score=0,filled=0;const byId={};
+  html+='<b>USD Economic Score (auto, FRED):</b><br>';
+  let lastSector='';
+  (d.fred||[]).forEach(f=>{byId[f.id]=f;
+    if(f.sector!==lastSector){html+='<b>'+esc(f.sector)+'</b><br>';lastSector=f.sector;}
+    if(f.score!=null&&f.value!=null){score+=f.score;filled++;
+      html+=esc(f.label)+': '+(Math.abs(f.value)>=1000?fmt(f.value):f.value.toFixed(2))+' '+esc(f.unit)+' ('+esc(f.date||'')+') → '+(f.score>0?'+1':f.score<0?'-1':'0')+'<br>';}
+    else html+=esc(f.label)+': '+esc(f.error||'data nahi aaya')+'<br>';});
+  html+='<b>Total score: '+(score>0?'+':'')+score+' ('+filled+'/9 rows bhari'+(filled<9?', score adhoora hai':'')+')</b><br>';
+  // News surprise
+  let newsScore=0;const newsLines=[];
+  (d.news||[]).filter(e=>e.actual&&e.forecast).slice(-8).forEach(e=>{const a=parseFloat(String(e.actual).replace(/[^0-9.\-]/g,'')),f=parseFloat(String(e.forecast).replace(/[^0-9.\-]/g,''));if(!isFinite(a)||!isFinite(f))return;let pts=a>f?1:a<f?-1:0;if(/unemployment|claims/i.test(e.title))pts=-pts;newsScore+=pts;newsLines.push(e.title+': actual '+e.actual+' vs forecast '+e.forecast+' → '+(pts>0?'+1':pts<0?'-1':'0'));});
+  if(newsLines.length)html+='<b>Is haftay news surprise score: '+(newsScore>0?'+':'')+newsScore+'</b><br>'+newsLines.map(esc).join('<br>')+'<br>';
+  const total=score+newsScore;
+  html+='<div style="margin-top:8px;padding:8px;border:1px solid #f59e0b;border-radius:8px"><b>Ab kya expect hai (information, signal NAHI):</b> ';
+  const parts=[];
+  if(vix)parts.push(vix.v>20?'Risk Off mahol hai, safe haven (gold) ki demand support mil sakti hai':'Risk On mahol hai, gold par safe-haven demand kam ho sakti hai');
+  if(total>1)parts.push('USD data overall strong hai ('+(total>0?'+':'')+total+'), dollar strong ho to gold par pressure aata hai');
+  else if(total<-1)parts.push('USD data overall weak hai ('+total+'), dollar weak ho to gold ko support milta hai');
+  else parts.push('USD data mixed hai ('+(total>0?'+':'')+total+'), koi wazeh fundamental direction nahi');
+  if(cot&&cot.prevNet!=null)parts.push(cot.net>cot.prevNet?'smart money gold me accumulation barha rahi hai':'smart money gold me profit taking/distribution kar rahi hai');
+  if(tnx&&tnx.prev!=null)parts.push(tnx.v>=tnx.prev?'yields upar ja rahi hain jo gold ke liye headwind hai':'yields neeche aa rahi hain jo gold ke liye support hai');
+  html+=esc(parts.join('; '))+'.<br>Sir ka usool: direction Technical + COT + Risk + Economic Health ke combination se, ek cheez par trade nahi (Lecture 30). Apna structure/model pehle, ye sirf background hai.</div>';
+  html+='<div style="margin-top:6px">Sources (free, koi key nahi): Yahoo Finance (VIX/US10Y/DXY), CFTC public COT, OKX Open Interest, FRED economic data, ForexFactory news. Update: '+new Date().toLocaleString('en-GB',{timeZone:'Asia/Karachi'})+' PKT. Manual inputs neeche backup ke tor par hain, auto values bhar di gayi hain.</div>';
+  out.innerHTML=html;chatFundText=html.replace(/<br\s*\/?>/g,'\n').replace(/<[^>]+>/g,'');
+  // Manual scoring rows bhi bhar do (space jaisa)
+  const fundFields={vix:vix?vix.v.toFixed(2):null,infl:byId.CPIAUCSL&&byId.CPIAUCSL.value!=null?byId.CPIAUCSL.value.toFixed(2):null,scores:[],cot:cot?{long:cot.long,short:cot.short,prevNet:cot.prevNet}:null};
+  try{const setF=(cat,i,id)=>{const f=byId[id];if(!f||f.score==null)return;const el=document.querySelector('[data-fund-cat="'+cat+'"][data-fund-i="'+i+'"]');if(el){el.value=String(f.score);fundFields.scores.push([cat,i,f.score]);}};
+  setF('growth',0,'GDPC1');setF('growth',3,'RSAFS');setF('growth',4,'UMCSENT');
+  setF('inflation',0,'CPIAUCSL');setF('inflation',1,'PPIACO');setF('inflation',2,'PCEPI');
+  setF('labour',0,'PAYEMS');setF('labour',1,'UNRATE');setF('labour',2,'ICSA');
+  if(vix)document.getElementById('vixVal').value=vix.v.toFixed(2);
+  if(fundFields.infl)document.getElementById('inflVal').value=fundFields.infl;
+  if(cot){document.getElementById('cotLong').value=cot.long;document.getElementById('cotShort').value=cot.short;if(cot.prevNet!=null)document.getElementById('cotPrev').value=cot.prevNet;calcCot();}
+  calcFundamentals();calcVix();calcInflation();}catch(e){}
+  try{localStorage.setItem('autoFund',JSON.stringify({t:Date.now(),html,fields:fundFields}));}catch(e){}
+}
+
 async function loadAutoFundamentals(force){
   const out=document.getElementById('autoFundOut');if(!out)return;
   try{const cache=JSON.parse(localStorage.getItem('autoFund')||'null');if(!force&&cache&&cache.fields&&Date.now()-cache.t<3600000){out.innerHTML=cache.html;chatFundText=cache.html.replace(/<br\s*\/?>/g,'\n').replace(/<[^>]+>/g,'');applyFundFields(cache.fields);return;}}catch(e){}
   out.innerHTML='Live data aa raha hai…';
+  // Space jaisa server-side data pehle (cached, tez); fail ho to neeche purana client tareeqa
+  try{
+    const apiUrl=(window.AndroidBridge?'https://sbtumair.vercel.app':'')+'/api/fundamentals';
+    const txt=await bridgeFetch(apiUrl,45000);
+    const d=JSON.parse(txt);
+    if(d&&d.fred){renderServerFundamentals(d,out);return;}
+  }catch(e){}
   const enc=encodeURIComponent;
   const [vixT,tnxT,dxyT,cotT,oiT,cpiT,payT,unrT,clmT,retT,sentT,newsT,vixF,tnxF,dxyF]=await Promise.all([
     fundFetch('https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX?range=5d&interval=1d'),
