@@ -20,6 +20,16 @@ input,select,textarea{width:100%;padding:10px;margin:5px 0;border-radius:8px;bor
 .btn{width:100%;padding:12px;border:none;border-radius:10px;background:#f59e0b;color:#111;font-weight:700;margin-top:8px}
 .small{font-size:12px;color:#9ca3af;line-height:1.5}.row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #1f2937;font-size:14px}
 .hidden{display:none}
+#verdictCard{border:2px solid #f59e0b;text-align:center;padding:18px}
+#verdictMain{font-size:34px;font-weight:900;letter-spacing:.5px;line-height:1.15}
+#verdictWhy{font-size:15px;color:#d1d5db;margin-top:6px;line-height:1.5}
+#verdictTf{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+#verdictTf span{font-size:12px;padding:4px 10px;border-radius:99px;background:#1f2937;border:1px solid #374151}
+details.card summary{font-size:15px}
+.moreTabs{display:none;max-width:1240px;margin:0 auto;background:#0f172a;overflow-x:auto}
+.moreTabs.open{display:flex}
+.moreTabs button{flex:1;padding:9px 8px;background:none;border:none;color:#9ca3af;font-size:13px;white-space:nowrap}
+.moreTabs button.on{color:#f59e0b}
 #fallbackBanner{display:none;background:#7f1d1d;border:3px solid #ef4444;color:#fff;border-radius:12px;padding:14px;margin:10px 0;font-size:19px;font-weight:800;line-height:1.4;text-align:center}
 .invalid{background:#374151;color:#d1d5db}details{margin-bottom:8px}summary{cursor:pointer;font-weight:600;padding:8px 0}
 </style><script>
@@ -32,12 +42,15 @@ window.fetch=function(url,opts){try{var u=typeof url==='string'?url:url.url;var 
 <nav id="tabs"></nav>
 <div id="newsCountdown" style="display:none;background:#450a0a;border:3px solid #ef4444;color:#fff;padding:14px;margin:10px;border-radius:12px;text-align:center;font-weight:800;line-height:1.35"></div>
 <main>
+<div class="card" id="verdictCard"><div class="sub" style="font-weight:700;letter-spacing:1px">ABHI KYA KARNA HAI</div>
+<div id="verdictMain">WAIT</div><div id="verdictWhy">Live analysis load ho raha hai…</div><div id="verdictTf"></div>
+<div class="sub" style="margin-top:8px">Mashwara hai, guarantee nahi — final faisla tumhara. Tafseel Chat me poochho: "abhi trade lun ya wait karun?"</div></div>
 <section id="tab-chart">
- <div class="card"><b>Symbol Search — commodities, forex pairs, crypto pairs</b>
+ <details class="card"><summary>Symbol badlo (default XAU/USD gold)</summary><div class="small" style="margin-top:6px"><b>Symbol Search — commodities, forex pairs, crypto pairs</b>
  <div class="small">Symbol likho ya category chuno, jis par click karoge usi ka chart, levels, marking aur setups aayenge — method wahi SBT. Default gold XAU/USD hai.</div>
  <input id="symSearch" placeholder="Search: EURUSD, BTC, silver, oil, GBPJPY..." oninput="renderSymbols()">
  <div class="tf" id="symCats"></div><div id="symList" style="max-height:220px;overflow:auto;padding-right:14px"></div>
- <div class="small" id="symInfo"></div></div>
+ <div class="small" id="symInfo"></div></div></details>
  <div class="card"><div class="tf" id="tfBtns"></div>
  <div class="tf" id="feedBtns" style="margin:6px 0"></div>
  <div class="small" id="feedLabel">Feed select karo: TwelveData / OKX Gold / Yahoo GC=F / FXCM / OANDA — jo select karoge usi ka chart chalega.</div>
@@ -46,30 +59,30 @@ window.fetch=function(url,opts){try{var u=typeof url==='string'?url:url.url;var 
  <div class="small">Extra marking (default OFF — chart clean rehta hai, jo chahiye on karo):</div>
  <div class="markToggles" id="markToggles"></div>
  <div class="chartHint">Chart drag karke peeche (history) dekho, pinch karke zoom karo. Live price har 3 second update hoti hai, current candle live upar-neeche hoti dikhegi. <button style="background:#374151;color:#e5e7eb;border:none;border-radius:6px;padding:3px 10px" onclick="loadCandles(true)">&#8635; Refresh</button></div>
- <div id="htfInfo" class="small" style="margin-top:8px"></div><div id="structureInfo" class="small" style="margin-top:10px"></div></div>
- <div class="card"><b>1) TwelveData Feed — XAU/USD Spot</b><div class="small" id="tdSaveInfo">Apni TwelveData API key ek dafa enter karo — website use sirf tumhare browser ke local storage me save karegi, phir har dafa khud auto-use karegi, dobara nahi mangegi. Key server par nahi jati aur code me hardcode nahi hai. Shared/public computer par save mat karo. Free plan limit: 8 credits/minute, 800 credits/day — app cache istemal karke limit ka khayal rakhti hai.</div>
+ <details style="margin-top:8px"><summary>Structure ki tafseel (levels, zones, conditions)</summary><div id="htfInfo" class="small" style="margin-top:8px"></div><div id="structureInfo" class="small" style="margin-top:10px"></div></details></div>
+ <details class="card"><summary>1) TwelveData Feed</summary><div style="margin-top:6px"><b>1) TwelveData Feed — XAU/USD Spot</b><div class="small" id="tdSaveInfo">Apni TwelveData API key ek dafa enter karo — website use sirf tumhare browser ke local storage me save karegi, phir har dafa khud auto-use karegi, dobara nahi mangegi. Key server par nahi jati aur code me hardcode nahi hai. Shared/public computer par save mat karo. Free plan limit: 8 credits/minute, 800 credits/day — app cache istemal karke limit ka khayal rakhti hai.</div>
  <input id="tdKey" type="password" placeholder="TwelveData API Key" autocomplete="off">
  <button class="btn" onclick="tdSave()">TwelveData Key Save Karo + Feed Lagao</button>
  <button class="btn" style="background:#374151;color:#e5e7eb" onclick="tdClear()">Key Delete / Change Karo</button>
- <div class="small" id="tdStatus"></div></div>
- <div class="card"><b>2) FXCM Feed</b><div class="small">FXCM login neeche hai (website login save nahi karti). Asal FXCM candles SDK (FCLite) milne par chalengi — package is waqt registry me maujood nahi (404 verify kiya gaya), tab tak FXCM select karne par chart labeled fallback (GC=F) par chalega. Jhoota daawa nahi.</div></div>
- <div class="card"><b>FXCM Demo Login</b><div class="small" id="fxSaveInfo">FXCM demo User ID aur password enter karo — website login SAVE nahi karti (Android Keystore website par nahi hota), is liye page dobara kholne par phir enter karna hoga. Credentials kisi server/chat par nahi bheje jate aur code me hardcode nahi hain. FXCM asal candles SDK ke baghair nahi aati, fallback labeled hoga.</div>
+ <div class="small" id="tdStatus"></div></div></details>
+ <details class="card"><summary>2) FXCM Feed</summary><div style="margin-top:6px"><b>2) FXCM Feed</b><div class="small">FXCM login neeche hai (website login save nahi karti). Asal FXCM candles SDK (FCLite) milne par chalengi — package is waqt registry me maujood nahi (404 verify kiya gaya), tab tak FXCM select karne par chart labeled fallback (GC=F) par chalega. Jhoota daawa nahi.</div></div></details>
+ <details class="card"><summary>FXCM Demo Login</summary><div style="margin-top:6px"><b>FXCM Demo Login</b><div class="small" id="fxSaveInfo">FXCM demo User ID aur password enter karo — website login SAVE nahi karti (Android Keystore website par nahi hota), is liye page dobara kholne par phir enter karna hoga. Credentials kisi server/chat par nahi bheje jate aur code me hardcode nahi hain. FXCM asal candles SDK ke baghair nahi aati, fallback labeled hoga.</div>
  <input id="fxUser" placeholder="FXCM User ID" autocomplete="off"><input id="fxPass" type="password" placeholder="FXCM Password">
  <button class="btn" onclick="fxcmLogin(false)">FXCM Connect Karo (login save nahi hota)</button>
  <button class="btn" style="background:#374151;color:#e5e7eb" onclick="fxcmLogout()">Logout / Login Change Karo</button>
- <div class="small" id="fxStatus"></div></div>
- <div class="card"><b>3) OANDA Feed — XAU_USD Spot</b><div class="small">Note: OANDA Pakistan residents ko naya account nahi deta (verify kiya gaya hai). Agar tumhare paas pehle se OANDA practice token hai to yahan enter karo — token sirf tumhare browser ke local storage me save hoga, har dafa auto-use hoga, server par nahi jayega. Shared/public computer par save mat karo. Token ho to OANDA spot candles chalengi.</div>
+ <div class="small" id="fxStatus"></div></div></details>
+ <details class="card"><summary>3) OANDA Feed</summary><div style="margin-top:6px"><b>3) OANDA Feed — XAU_USD Spot</b><div class="small">Note: OANDA Pakistan residents ko naya account nahi deta (verify kiya gaya hai). Agar tumhare paas pehle se OANDA practice token hai to yahan enter karo — token sirf tumhare browser ke local storage me save hoga, har dafa auto-use hoga, server par nahi jayega. Shared/public computer par save mat karo. Token ho to OANDA spot candles chalengi.</div>
  <input id="oaToken" type="password" placeholder="OANDA Practice API Token" autocomplete="off">
  <button class="btn" onclick="oandaSave()">OANDA Token Save Karo + Feed Lagao</button>
  <button class="btn" style="background:#374151;color:#e5e7eb" onclick="oandaClear()">Token Delete / Change Karo</button>
- <div class="small" id="oaStatus"></div></div>
- <div class="card"><b>Feed Comparison / Advice — konsi feed kitni accurate hai</b><div class="small">
+ <div class="small" id="oaStatus"></div></div></details>
+ <details class="card"><summary>Feed Comparison</summary><div style="margin-top:6px"><b>Feed Comparison / Advice — konsi feed kitni accurate hai</b><div class="small">
 <b>TwelveData XAU/USD Spot:</b> Asal spot candles, price spot ke bohat qareeb. Free limit 800 credits/day, 8/minute — app cache se limit bachati hai. Note: weekend/market band honay par flat (bina movement wali) candles aa sakti hain, app ab unhen hata deti hai taake chart kharab na ho.<br>
 <b>OKX Gold (XAU-USDT-SWAP):</b> Free hai, koi key nahi chahiye. Ye perpetual swap hai, asal spot nahi — aam tor par spot se chand dollar ke andar rehta hai, lekin kabhi farq barh sakta hai. 24/7 chalta hai is liye weekend par bhi candles banti hain jo FXCM/spot chart se mukhtalif hongi.<br>
 <b>Yahoo GC=F:</b> COMEX gold futures hain, spot nahi. Spot se taqreeban $10–20 ka farq ho sakta hai (ek dafa $16 verify hua tha) — sirf fallback ke liye hai, analysis ke liye is par bharosa mat karo.<br>
 <b>FXCM:</b> Sir ki feed yehi hai, sab se behtar yehi hogi. Is ke liye FXCM SDK (FCLite/ForexConnect) chahiye: FXCM ki website par EULA sign karke SDK download karo, ya api@fxcm.com par email karke SDK/API access mango. SDK file mil jaye to app me asal FXCM candles lag jayengi, login website par save nahi hota.<br>
 <b>OANDA:</b> Spot candles achi hain lekin OANDA Pakistan residents ko naya account nahi deta. Agar kahin se practice token mil jaye to yahan enter kar do, feed chal jayegi.<br>
-<b>Advice:</b> Website default OKX hai (baghair key). Asal spot ke liye apni TwelveData key laga kar wo feed istemal karo, backup OKX rakho. Asal maqsad FXCM feed hai — SDK ke liye EULA wala step karna hoga.</div></div>
+<b>Advice:</b> Website default OKX hai (baghair key). Asal spot ke liye apni TwelveData key laga kar wo feed istemal karo, backup OKX rakho. Asal maqsad FXCM feed hai — SDK ke liye EULA wala step karna hoga.</div></div></details>
 </section>
 <section id="tab-active" class="hidden"><div class="card"><b>Trading Style (Lecture 27)</b><div class="small">Apna style select karo — choice save ho jati hai aur har setup card par usi style ke target/partials/breakeven guidance aayegi. <b>Intraday recommended hai</b> (main focus), phir swing. Scalping teacher recommend nahi karta, Hybrid bilkul recommended nahi. Exact partial % subjective hai, fixed % parhaya nahi gaya.</div><div class="tf" id="styleBtns" style="margin-top:6px"></div><div class="small" id="styleInfo" style="margin-top:6px"></div></div><div id="setups"></div></section>
 <section id="tab-news" class="hidden"><div class="card"><b>Aaj ki US News — Pakistani time (PKT)</b>
@@ -147,13 +160,13 @@ Trade khatam honay par bhi notification aur History record bane ga. High impact 
 <input id="jEntry" placeholder="Entry / SL / TP"><input id="jResult" placeholder="Result (pass/fail, P&L)">
 <textarea id="jReview" placeholder="Review / ghalti / emotional state"></textarea>
 <button class="btn" onclick="saveJournal()">Journal Save Karo</button><div id="journalList" class="small"></div></div></section>
-<section id="tab-chat" class="hidden"><div class="card"><b>Chat — SBT Assistant (Lectures 1-33)</b>
-<div class="small">Jo poochhoge jawab sirf SBT lectures ke knowledge aur app ke live analysis se milega, reasons aur lecture number ke saath. Apni taraf se ya net se kuch nahi. Jo lectures me nahi parhaya gaya, wazeh keh dunga. Ye signal ya profit guarantee nahi hai.</div>
+<section id="tab-chat" class="hidden"><div class="card"><b>Chat — Expert Advisor</b>
+<div class="small">Poochho "M5 par buy banti hai ya nahi" ya "abhi trade lun ya wait karun" — live structure, HTF bias, zones, conditions aur news dekh kar wajah ke saath mashwara milega. Profit guarantee nahi, final faisla tumhara.</div>
 <div class="tf" id="chatQuick" style="margin:8px 0"></div>
 <div id="chatLog" style="max-height:55vh;overflow:auto"></div>
 <input id="chatInput" placeholder="Sawal likho: M30 par bias shift hua ya abhi bearish hai?" onkeydown="if(event.key==='Enter')sendChat()">
 <button class="btn" onclick="sendChat()">Bhejo</button></div></section>
-<div class="card small"><b>Disclaimer:</b> Ye educational/analysis tool hai, profit ki guarantee nahi. Teacher ke win-rate daaway guarantee nahi hain. Koi auto-trading/order placement nahi — trade ka faisla tumhara apna hai. Rules sirf SBT Lectures 1-33 registry se hain (Lecture 26 inducement sequencing, 27 trading styles, 28 MSS half-risk + Advance, 29 trade between 1-2 B-grade/H2/valid-invalid, 30-32 fundamentals scoring, 33 COT/momentum/trade plan shamil hain). Fundamentals aur COT sirf information hain, signal nahi — ek news par direction nahi nikalni.</div>
+<div class="small" style="text-align:center;padding:4px 8px 14px">Educational tool hai — profit ki guarantee nahi, trade ka faisla tumhara apna hai. Rules SBT Lectures 1-33 se hain.</div>
 </main>
 <script src="engine.js"></script>
 <script src="chat.js"></script>
@@ -240,8 +253,12 @@ function secClear(n){try{if(window.AndroidBridge)AndroidBridge.clearSecret(n);lo
 function renderFeedBtns(){document.getElementById('feedBtns').innerHTML=FEEDS.map(f=>`<button data-feed="${f[0]}" onclick="setFeed('${f[0]}')">${f[1]}</button>`).join('');
 document.querySelectorAll('[data-feed]').forEach(b=>b.classList.toggle('on',b.dataset.feed===curFeed));}
 function setFeed(f){curFeed=f;allActiveTrades=[];allClosedTrades=[];allFormingTrades=[];allTfAnalysis={};allTfSummary={};watchByTf={};allActiveScanKey='';localStorage.setItem('curFeed',f);renderFeedBtns();viewOffset=0;htfZones=[];htfRespect=[];document.getElementById('feedLabel').textContent='Feed: '+FEEDS.find(x=>x[0]===f)[1]+' load ho raha hai (cache ho to wahi chalega, credits zaya nahi honge)...';loadCandles(false);}
-const tabs=[['chart','Chart'],['active','Trades'],['news','News'],['fund','Fundamentals'],['history','History'],['alerts','Alerts'],['learning','Learning'],['calc','Calculator'],['journal','Journal'],['chat','Chat']];
-document.getElementById('tabs').innerHTML=tabs.map(t=>`<button data-t="${t[0]}" onclick="showTab('${t[0]}')">${t[1]}</button>`).join('');
+const tabs=[['chart','Chart'],['active','Trades'],['chat','Chat 💬'],['news','News'],['fund','Fundamentals'],['history','History'],['alerts','Alerts'],['learning','Learning'],['calc','Calculator'],['journal','Journal']];
+const primaryTabs=['chart','active','chat','news','fund'];
+document.getElementById('tabs').innerHTML=tabs.filter(t=>primaryTabs.includes(t[0])).map(t=>`<button data-t="${t[0]}" onclick="showTab('${t[0]}')">${t[1]}</button>`).join('')+'<button id="moreBtn" onclick="document.getElementById(\'moreTabs\').classList.toggle(\'open\')">More ▾</button>';
+const moreNav=document.createElement('nav');moreNav.className='moreTabs';moreNav.id='moreTabs';
+moreNav.innerHTML=tabs.filter(t=>!primaryTabs.includes(t[0])).map(t=>`<button data-t="${t[0]}" onclick="showTab('${t[0]}')">${t[1]}</button>`).join('');
+document.getElementById('tabs').after(moreNav);
 let curTab='chart';function tabVisible(id){const e=document.getElementById('tab-'+id);return e&&!e.classList.contains('hidden');}
 function showTab(id){curTab=id;tabs.forEach(t=>{document.getElementById('tab-'+t[0]).classList.toggle('hidden',t[0]!==id);
 document.querySelector(`[data-t="${t[0]}"]`).classList.toggle('on',t[0]===id);});
@@ -1885,7 +1902,41 @@ setInterval(renderNewsCountdown,1000);
 setInterval(()=>{if(!document.hidden)refreshUpcomingNews();},10*60*1000);
 setTimeout(refreshUpcomingNews,2500);renderNewsCountdown();
 
-// ===== Chat tab: jawab sirf lectures + live analysis se (chat.js) =====
+
+// ===== Dashboard verdict: sab se pehle saaf jawab — buy/sell/wait =====
+function renderVerdict(){
+ const main=document.getElementById('verdictMain'),why=document.getElementById('verdictWhy'),tfEl=document.getElementById('verdictTf');
+ if(!main)return;
+ const analyses=Object.assign({},allTfAnalysis);if(analysis)analyses[curTF]=analysis;
+ const order=['M5','M15','M30','H1','H2','H4','D1','W1'];
+ tfEl.innerHTML=order.filter(t=>analyses[t]).map(t=>{const a=analyses[t];const act=(a.setups||[]).some(s=>s.status==='ACTIVE');const form=(a.setups||[]).some(s=>s.status==='FORMING');
+  return '<span>'+t+' '+(a.dir===1?'🟢 Bullish':a.dir===-1?'🔴 Bearish':'⚪ —')+(act?' · ACTIVE':form?' · FORMING':'')+'</span>';}).join('');
+ const now=Date.now();const nx=(upcomingNews||[]).find(x=>x.t>now-5*60*1000);
+ if(nx&&nx.t-now<=15*60*1000){main.textContent='⛔ WAIT — NEWS';main.style.color='#f87171';
+  why.textContent='High-impact USD news "'+nx.title+'" qareeb hai — is par trade mat karo, news ke baad structure confirm karke dekho.';return;}
+ let actSetup=null,actTf=null,formSetup=null,formTf=null;
+ for(const t of order){const a=analyses[t];if(!a)continue;
+  const act=(a.setups||[]).find(s=>s.status==='ACTIVE');if(act&&!actSetup){actSetup=act;actTf=t;}
+  const form=(a.setups||[]).find(s=>s.status==='FORMING');if(form&&!formSetup){formSetup=form;formTf=t;}}
+ if(actSetup){const buy=actSetup.dir===1;main.textContent=(buy?'🟢 BUY':'🔴 SELL')+' — '+actTf+' ACTIVE';
+  main.style.color=buy?'#4ade80':'#f87171';
+  why.textContent=actSetup.model+' setup confirm ho chuka hai'+(actSetup.entry!=null?' — Entry '+Number(actSetup.entry).toFixed(2)+', SL '+Number(actSetup.sl).toFixed(2)+', TP '+Number(actSetup.tp1).toFixed(2):'')+(actSetup.caution?' — CAUTION hai, risk aadha rakho.':'.');return;}
+ const a=analyses[curTF]||analyses['H1'];
+ main.textContent='🟡 WAIT';main.style.color='#fbbf24';
+ if(formSetup)why.textContent=formTf+' par '+formSetup.model+' '+(formSetup.dir===1?'BUY':'SELL')+' setup ban raha hai (FORMING) — confirmation baqi hai, pehle entry nahi. Bell laga do, ACTIVE honay par notification aayega.';
+ else if(a)why.textContent=(curTF+' bias '+(a.dir===1?'bullish':a.dir===-1?'bearish':'confirm nahi')+' hai lekin abhi koi confirmed setup nahi — zabardasti trade nahi, model complete honay ka wait karo.');
+ else why.textContent='Live analysis load ho raha hai…';
+}
+setInterval(renderVerdict,5000);
+// Lambi text walls dropdown me: fundamentals ke manual cards + alerts tafseel
+(function(){try{
+ document.querySelectorAll('#tab-fund > .card').forEach((c,i)=>{if(i===0)return;const d=document.createElement('details');d.className='card';
+  const title=(c.querySelector('b')||{}).textContent||'Tafseel';d.innerHTML='<summary>'+title+' (manual / tafseel)</summary>';c.parentNode.insertBefore(d,c);d.appendChild(c);c.classList.remove('card');});
+ const al=document.querySelector('#tab-alerts .card .small');if(al){const d=document.createElement('details');d.innerHTML='<summary>Notifications kaise kaam karti hain — tafseel</summary>';al.parentNode.insertBefore(d,al);d.appendChild(al);}
+}catch(e){}})();
+
+
+// ===== Chat tab: expert advisor (chat.js) =====
 let chatInitDone=false;
 function chatBubble(who,text){
   const log=document.getElementById('chatLog');if(!log)return;
@@ -1895,9 +1946,9 @@ function chatBubble(who,text){
 }
 function initChat(){
   if(chatInitDone)return;chatInitDone=true;
-  const quick=['M30 par bias shift hua hai ya abhi bearish hai?','H1 ka bias kya hai wajah ke saath?','Active trades konsi chal rahi hain?','H4 par kya ban raha hai?','Model 7B kya hai?','Fundamentals se ab kya expect hai?'];
+  const quick=['Abhi trade lun ya wait karun?','M5 par buy banti hai ya nahi?','H1 ka bias kya hai wajah ke saath?','Active trades konsi chal rahi hain?','Model 7B kya hai?','Fundamentals se ab kya expect hai?'];
   document.getElementById('chatQuick').innerHTML=quick.map(q=>'<button onclick="askChat(this.textContent)">'+esc(q)+'</button>').join('');
-  chatBubble('sbt','Assalam o alaikum Umair. Main sirf SBT Lectures 1-33 aur app ke live analysis se jawab deta hun. Kisi timeframe ka bias, active/forming setups, koi model ya rule poochho.');
+  chatBubble('sbt','Assalam o alaikum Umair. Main expert advisor hun — live analysis aur SBT lectures ke rules se mashwara deta hun. Poochho: abhi trade lun ya wait karun? Ya M5 par buy banti hai ya nahi?');
   scanAllActive();loadAutoFundamentals(false); // har TF analysis + fundamentals chat ke liye tayyar
 }
 function askChat(q){document.getElementById('chatInput').value=q;sendChat();}
@@ -1909,7 +1960,7 @@ function sendChat(){
   let htfText='';
   try{const notes=(levelInfo&&levelInfo.notes)||[];if(notes.length)htfText=notes.map(n=>typeof n==='string'?n:((n.title?n.title+': ':'')+(n.range?n.range+' ':'')+(n.note||''))).join('\n');}catch(e){}
   let ans;
-  try{ans=SBTChat.answerChat(q,{symbol:curSymbol[0],price:spot,tf:curTF,analyses:analyses,fundText:chatFundText,htfText:htfText});}
+  try{ans=SBTChat.answerChat(q,{symbol:curSymbol[0],price:spot,tf:curTF,analyses:analyses,fundText:chatFundText,htfText:htfText,news:upcomingNews});}
   catch(e){ans='Jawab banane me masla aaya — dobara try karo.';}
   chatBubble('sbt',ans);
   if(!Object.keys(allTfAnalysis).length)scanAllActive();
