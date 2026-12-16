@@ -363,6 +363,75 @@ function mssLevels(cs, st) {
   }
   return zones;
 }
+
+// Lecture 6 Hidden Structure: mother candle (trend ke opposite) bani,
+// retracement criteria abhi poora nahi, phir mother ki range (buy mother:
+// opening se high; sell mother: opening se low) ke ANDAR rehte hue opposite
+// direction me retracement criteria poora ho aur wapas close ho jaye, mother
+// invalid na ho — to ye single wave nahi, anti-directional ABC hai.
+// Sirf anti-directional five waves ke liye hai. Mother invalid = hidden nahi.
+function detectHiddenStructure(cs, trendDir) {
+  // Lecture 5/6/12: Hidden structure = "3" confirm hue baghair mother candle
+  // ki range ke ANDAR banti hui proper anti-directional five waves
+  // 1(a)-2(b)-3(c)-4(d)-5(e). Sirf a/b do point HS marking GHALAT hai
+  // (Umair ne 16 Dec H1 screenshot par pakra). Wave tab valid jab candle
+  // pichli wave ke high/low ke paar CLOSE kare (Lecture 12). Mother invalid
+  // (range ke trend-side paar body close) ho jaye to hidden khatam — purani
+  // marking chipki nahi rahegi. Kam az kam a,b,c teen confirm legs hon tab
+  // hi marking hogi; warna null aur wajah summary me likhi jayegi.
+  const s = trendDir;
+  const opp = s * -1;
+  let best = null;
+  const from = Math.max(1, cs.length - 80);
+  for (let m = from; m < cs.length - 3; m++) {
+    const mother = cs[m];
+    if (!mother) continue;
+    if (s === -1 ? !bull(mother) : !bear(mother)) continue;
+    const rangeTop = s === -1 ? mother.h : mother.o;
+    const rangeBot = s === -1 ? mother.o : mother.l;
+    if (!(rangeTop > rangeBot)) continue;
+    const n1 = cs[m + 1];
+    if (!n1 || (s === -1 ? n1.c > mother.h : n1.c < mother.l)) continue;
+    // Mother baad me invalid ho gayi to ye hidden nahi raha (aakhir tak check)
+    let invalid = false;
+    for (let i = m + 1; i < cs.length; i++) {
+      if (s === -1 ? cs[i].c < rangeBot : cs[i].c > rangeTop) { invalid = true; break; }
+    }
+    if (invalid) continue;
+    // Range ke andar alternating wave legs: leg extreme confirm tab jab
+    // retracement criteria lage AUR candle pichli leg ke paar close kare.
+    const legs = [{ price: s === -1 ? mother.h : mother.l, idx: m }];
+    let waveDir = s; // pehli leg trend ki taraf (b), phir alternate
+    let extremeIdx = m;
+    let eClose = null;
+    for (let i = m + 1; i < Math.min(cs.length, m + 30) && legs.length < 5; i++) {
+      const c = cs[i];
+      if (beyond(ext(c, waveDir), ext(cs[extremeIdx], waveDir), waveDir)) extremeIdx = i;
+      const legPrice = ext(cs[extremeIdx], waveDir);
+      if (legPrice < rangeBot || legPrice > rangeTop) break; // range se bahar = hidden nahi
+      // 5(e): d ke baad c ke paar close = five waves complete, MSS
+      if (legs.length === 4 && beyond(c.c, legs[2].price, opp)) { eClose = { price: c.c, idx: i }; break; }
+      if (extremeIdx < i && retracementAt(cs, i, waveDir)) {
+        const prev = legs[legs.length - 1];
+        // Lecture 12: wave valid sirf jab close pichli wave ke paar ho
+        // (pehli b leg ke liye ye shart nahi, wo range ke andar retracement hai)
+        if (legs.length >= 2 && !beyond(c.c, prev.price, waveDir * -1) && !beyond(ext(c, waveDir), prev.price, waveDir)) continue;
+        legs.push({ price: legPrice, idx: extremeIdx });
+        waveDir = waveDir * -1;
+        extremeIdx = i;
+      }
+    }
+    if (eClose) legs.push(eClose);
+    if (legs.length < 3) continue; // a,b,c se kam = proper five waves nahi, marking nahi
+    const names = ["1(a)", "2(b)", "3(c)", "4(d)", "5(e)"];
+    const complete = legs.length >= 5;
+    best = { motherIdx: m, rangeTop, rangeBot, points: legs, dir: opp, complete,
+      status: complete
+        ? `Hidden Structure five waves 1(a)-2(b)-3(c)-4(d)-5(e) COMPLETE (Lecture 5/6): mother range ${rangeBot.toFixed(2)}–${rangeTop.toFixed(2)} ke andar ${legs.map((w, k) => names[k] + " " + w.price.toFixed(2)).join(", ")} — 5(e) close 3(c) ke paar, MSS, 3(c) naya 1 aur 4(d) naya 2.`
+        : `Hidden Structure five waves ban rahi hain (Lecture 5/6): mother range ${rangeBot.toFixed(2)}–${rangeTop.toFixed(2)} ke andar ${legs.map((w, k) => names[k] + " " + w.price.toFixed(2)).join(", ")} confirm — ${legs.length + 1}wi wave baqi hai, complete tab hogi jab 4(d) ke baad candle 3(c) ke paar close kare. Mother invalid hui to hidden khatam.` };
+  }
+  return best;
+}
 function trackStructure(cs, opts = {}) {
   const n = cs.length;
   const startIdx = Math.max(0, Math.min(opts.startIdx || 0, Math.max(0, n - 2)));
@@ -462,7 +531,7 @@ function trackStructure(cs, opts = {}) {
       // par 20 purani legs chipki hui theen aur chart par ghalat marking aati thi.
       // Lecture 5/6: five waves sirf "3" confirm honay ke BAAD anti-directional
       // retracement me count hoti hain. Yahan abhi "3" confirm nahi hua, is liye
-      // five-waves MSS NAHI hoga (hidden structure auto-detect nahi, guidance hai).
+      // five-waves MSS NAHI hoga (hidden structure Lecture 6 ke mutabiq alag detect hoti hai).
       // "2" tab confirm hota hai jab retracement ke baad price trend ki taraf
       // murne ka criteria de (Lecture 3) — us se pehle retracement ke lower
       // lows/higher highs sirf retracement ka gehra hona hai, MSS nahi.
@@ -729,6 +798,7 @@ function trackStructure(cs, opts = {}) {
       : st.phase === "corr2" ? `Five Waves adhoori: ${waveLegs.length} wave${waveLegs.length === 1 ? "" : "s"} confirm (${["1(a)", "2(b)", "3(c)", "4(d)"].slice(0, waveLegs.length).join(", ") || "abhi koi nahi"}), ${waveLegs.length + 1}wi wave ban rahi hai — complete tab hogi jab 4(d) ke baad candle 3(c) ${waveLegs[2] ? waveLegs[2].price.toFixed(2) : ""} ke paar close kare (Lecture 5)`
       : "Five Waves abhi count nahi hoti — pehle \"3\" confirm ho, phir opposite correction me ABCDE gini jayegi (Lecture 5)"
   };
+  st.hiddenStructure = detectHiddenStructure(cs, st.dir);
   // External vs internal/directional degree (Lecture 5 + 24):
   // External/main structure woh hai jis par MSS hua tha (capital MSS/BoS/1-2-3).
   // Us ke baad dealing range ke andar retracement aati hai aur main direction
@@ -1043,8 +1113,8 @@ function analyze(cs, htfZones = [], opts = {}) {
   const n = cs.length;
   const last = cs[n - 1];
   let st = trackStructure(cs);
-  const s = st.dir;
-  // Internal directional structure (Lecture 5/24) — AUDIT FIX 15 Dec:
+  let s = st.dir;
+  // Internal directional structure (Lecture 5/24) — AUDIT FIX 15 Dec; 16 Dec: taaza BoS (aakhri candles) bhi foran shift hoga, purani bosIdx<=n-3 aur 40-candle shart hata di — H1 BoS 3652 ke baad MB/zones gayab thay.
   // External MSS ke baad price dealing range ke andar internal directional
   // 1(i)-2(i)-3(i) bana kar BoS kar deti hai, lekin external "1" ke paar
   // close na honay se engine awaitBos me atka rehta tha (H1 par setups
@@ -1053,7 +1123,7 @@ function analyze(cs, htfZones = [], opts = {}) {
   // karte hain (Lecture 24 rule 4), bias external direction hi rahega.
   if (st.bosIdx == null && st.p2 && (st.phase === "awaitBos" || st.phase === "corr1")) {
     const sub = trackStructure(cs, { seedDir: s, startIdx: st.p2.idx });
-    if (sub.dir === s && sub.bosIdx != null && sub.p1 && sub.p2 && sub.bosIdx > st.p2.idx && sub.bosIdx <= n - 3 && (n - 1 - st.p2.idx) >= 40 && st.p1 && sub.p1.price >= Math.min(st.p1.price, st.p2.price) && sub.p1.price <= Math.max(st.p1.price, st.p2.price)) {
+    if (sub.dir === s && sub.bosIdx != null && sub.p1 && sub.p2 && sub.bosIdx > st.p2.idx && st.p1 && sub.p1.price >= Math.min(st.p1.price, st.p2.price) && sub.p1.price <= Math.max(st.p1.price, st.p2.price)) {
       const extMss = st.externalMss;
       const extEvents = st.events;
       sub.externalMss = extMss;
@@ -1069,6 +1139,26 @@ function analyze(cs, htfZones = [], opts = {}) {
       }
       sub.dirReason = (s === 1 ? "Bullish (buyer)" : "Bearish (seller)") + `: external direction qaim hai aur dealing range ke andar internal directional 1(i)-2(i)-3(i) main direction me BoS kar chuka hai (Lecture 5/24). Opposite MSS (do candle close ya five waves complete) nahi hua, is liye bias nahi badla.`;
       st = sub;
+    }
+  }
+  // Hidden five waves 5(e) complete = hidden hi MAIN structure (Umair
+  // 16 Dec): peeche wala structure aur purana MB khatam, naya 1=3(c),
+  // 2=4(d), BoS/MSS e-close par, zones naye par auto-shift.
+  if (st.hiddenStructure && st.hiddenStructure.complete && st.hiddenStructure.points.length >= 5) {
+    const hp = st.hiddenStructure.points;
+    const eIdx = hp[4].idx;
+    if (!st.events.some((e) => e.idx > eIdx && (e.kind === "BoS" || e.kind === "MSS" || e.kind === "MSS5"))) {
+      st.prevP1 = st.p1; st.prevP2 = st.p2;
+      st.dir = st.hiddenStructure.dir; s = st.dir;
+      st.p1 = hp[2]; st.p2 = hp[3]; st.p3 = null;
+      st.bosIdx = eIdx; st.bosCount++; st.bosSinceMss = 0;
+      st.legStartIdx = hp[1].idx;
+      st.phase = "impulse2"; st.mssZones = [];
+      const ev = { kind: "MSS5", idx: eIdx, fromIdx: hp[2].idx, price: hp[2].price, dir: s, degree: "external", label: "MSS (5 waves)" };
+      st.events.push(ev); st.externalMss = ev; st.lastEvent = ev;
+      st.dirReason = (s === 1 ? "Bullish (buyer)" : "Bearish (seller)") + ": hidden structure ki five waves 1(a)-2(b)-3(c)-4(d)-5(e) complete ho gayin — hidden hi main structure ban gaya, peeche wala structure aur purana MB khatam, naya 1=3(c), 2=4(d) par shift (Lecture 5/6).";
+      if (st.fiveWaves) { st.fiveWaves.complete = true; st.fiveWaves.points = hp.slice(0, 4); st.fiveWaves.e = hp[4]; st.fiveWaves.status = "Five Waves 1-2-3-4-5 (ABCDE) COMPLETE — hidden structure hi main structure hai, pichla applicable nahi (Lecture 5/6)"; }
+      if (st.structureInfo) { st.structureInfo.internal = { active: false, dir: s, degree: "external", label: "1-2-3", p1: st.p1, p2: st.p2, p3: null }; st.structureInfo.followNote = "Hidden five waves complete — ab yahi main/external 1-2-3 follow hoga, purana structure/MB khatam (Lecture 5/6)."; }
     }
   }
   const pdArrays = findPDArrays(cs, Math.max(0, n - 400));
@@ -2166,6 +2256,7 @@ function analyze(cs, htfZones = [], opts = {}) {
     structureInfo: st.structureInfo || null,
     dirReason: st.dirReason,
     fiveWaves: st.fiveWaves,
+    hiddenStructure: st.hiddenStructure || null,
     lastEvent: st.lastEvent,
     phase: st.phase,
     opp: st.opp || null,
@@ -2384,6 +2475,6 @@ function sampleCandles() {
 }
 const round2 = (x) => Math.round(x * 100) / 100;
 
-global.SBTEngine = { analyze, trackStructure, tradeOutcome, classifyAdvance, detectAdvance, findPDArrays, firstUnsweptInducement, htfZonesFor, inducementSweepIdx, isDoji, levelActionNotes, mbZone, mssLevels, MSS_RISK_NOTE, retracementAt, sampleCandles, scanHistory, structureDirection, styleGuidance, TRADING_STYLES, zoneAt2, annotateValidInvalid, classifyBetween12, scoreFundamentals, vixRiskEnvironment, inflationPolicy, bondYield, cotInfo, momentumExhaustion, tradePlanCheck, B_GRADE_RISK_NOTE, H2_NOTE, VALID_INVALID_NOTE, FUNDAMENTALS_NOTE, COT_NOTE, MOMENTUM_NOTE, TRADE_PLAN_NOTE, FUNDAMENTAL_FACTORS };
+global.SBTEngine = { analyze, trackStructure, detectHiddenStructure, tradeOutcome, classifyAdvance, detectAdvance, findPDArrays, firstUnsweptInducement, htfZonesFor, inducementSweepIdx, isDoji, levelActionNotes, mbZone, mssLevels, MSS_RISK_NOTE, retracementAt, sampleCandles, scanHistory, structureDirection, styleGuidance, TRADING_STYLES, zoneAt2, annotateValidInvalid, classifyBetween12, scoreFundamentals, vixRiskEnvironment, inflationPolicy, bondYield, cotInfo, momentumExhaustion, tradePlanCheck, B_GRADE_RISK_NOTE, H2_NOTE, VALID_INVALID_NOTE, FUNDAMENTALS_NOTE, COT_NOTE, MOMENTUM_NOTE, TRADE_PLAN_NOTE, FUNDAMENTAL_FACTORS };
 if (typeof module !== "undefined" && module.exports) module.exports = global.SBTEngine;
 })(typeof window !== "undefined" ? window : globalThis);
