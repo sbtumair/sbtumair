@@ -542,7 +542,7 @@ function analyzeAndRender(){
   const dailyRespect=htfRespect.find(r=>r.label==='Daily');
   const h1Respect=htfRespect.find(r=>r.label==='H1');
   const h4Respect=htfRespect.find(r=>r.label==='H4');
-  const a=SBTEngine.analyze(analysisCs,zones,{tf:curTF,dailyDir:dailyRespect?dailyRespect.dir:null,h1Dir:h1Respect?h1Respect.dir:null,h4Dir:h4Respect?h4Respect.dir:null});
+  const a=SBTEngine.analyze(analysisCs,zones,{tf:curTF,nextCandle:forming?lastC:(spot&&Date.now()/1000<lastC.t+2*period?{o:spot}:null),dailyDir:dailyRespect?dailyRespect.dir:null,h1Dir:h1Respect?h1Respect.dir:null,h4Dir:h4Respect?h4Respect.dir:null});
   a.cs=cs;a.formingCandle=!!forming;analysis=a;
   try{levelInfo=SBTEngine.levelActionNotes(a,curTF,zones);}catch(e){levelInfo={chartZones:[],notes:[]};}
   renderHtfInfo();renderStructureSummary();draw();scanAllActive();if(tabVisible('active'))renderSetups();else if(analysis&&analysis.setups){analysis.setups.forEach(s=>maybeAlert(s,curTF));updateWatchFor(curTF,analysis.setups,analysis.cs||candles);}
@@ -1227,7 +1227,7 @@ async function scanAllActive(){
         const rank={'H4':4,'Daily':5,'Weekly':6};
         const curRank={'M5':0,'M15':1,'M30':2,'H1':3,'H2':3.5,'H4':4,'D1':5,'W1':6}[tf];
         const zones=htfZones.filter(h=>rank[h.tf]>curRank);
-        const a=SBTEngine.analyze(acs,zones,{tf:tf});
+        const a=SBTEngine.analyze(acs,zones,{tf:tf,nextCandle:forming?lastC:(spot&&Date.now()/1000<lastC.t+2*(TFPERIOD[tf]||3600)?{o:spot}:null)});
         (a.setups||[]).forEach(x=>{x._tf=tf;x._testT=(x.testIdx!=null&&acs[x.testIdx])?acs[x.testIdx].t:null;x._entryT=(x.entryIdx!=null&&acs[x.entryIdx])?acs[x.entryIdx].t:x._testT;});
         updateLifecycle(a.setups||[],tf,cs);
         checkTfWatch(tf,a.setups||[]);updateWatchFor(tf,a.setups||[],acs);
@@ -1284,6 +1284,7 @@ function buildWatch(ss,tf,csForTf){
       requireLeave:spec?!!spec.requireLeave:true,
       leftAlready:spec?!!spec.leftAlready:false,
       specFromTs:spec&&spec.fromTs!=null?spec.fromTs:0,
+      specKind:spec&&spec.kind?spec.kind:'test',sweepLevel:spec&&spec.sweepLevel!=null?spec.sweepLevel:null,
       savedAt:Date.now(),
       validUntil:Date.now()+Math.min(7*86400,period*72)*1000,
       riskNote:s.riskNote||'',

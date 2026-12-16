@@ -1328,7 +1328,13 @@ function analyze(cs, htfZones = [], opts = {}) {
     inducements.push(idmB);
   const setups = [];
   const entryNow = last ? last.c : null;
-  const entryAfter = (idx) => cs[idx + 1] ? cs[idx + 1].o : entryNow;
+  // Agli candle khul chuki ho (forming candle) to us ki OPENING hi entry hai —
+  // analysis band candles par hai lekin entry candle ka open maloom hai.
+  // Pehle ye open engine ko milta hi nahi tha, is liye test candle band honay
+  // ke baad bhi poori ek candle setup FORMING atka rehta tha (16 Dec M15 bug:
+  // MB test + agli candle open ho chuki thi, ACTIVE show nahi hua).
+  const nextCandle = opts.nextCandle && isFinite(opts.nextCandle.o) ? opts.nextCandle : null;
+  const entryAfter = (idx) => cs[idx + 1] ? cs[idx + 1].o : (idx === n - 1 && nextCandle ? nextCandle.o : entryNow);
   const slFor = (entry, zone, dir = s) => {
     const buffer = Math.abs(entry) * 0.0002;
     const zoneFar = zone ? dir === 1 ? zone.bottom : zone.top : entry;
@@ -1416,7 +1422,7 @@ function analyze(cs, htfZones = [], opts = {}) {
     // AUDIT FIX: entry agli candle ki OPENING par hai — agli candle abhi
     // bani hi nahi (test aakhri candle par hua) to ACTIVE nahi, FORMING
     // rahega; agli candle khulte hi asal opening price se ACTIVE hoga.
-    if (status === "ACTIVE" && partial.entryIdx != null && partial.entryIdx >= n) {
+    if (status === "ACTIVE" && partial.entryIdx != null && partial.entryIdx >= n && !nextCandle) {
       status = "FORMING";
       completion = (completion || "") + " Agli candle khulte hi us ki opening par entry confirm hogi — us se pehle ACTIVE nahi.";
     }
@@ -1495,7 +1501,7 @@ function analyze(cs, htfZones = [], opts = {}) {
     // ho to CLOSED (TRADE KHATAM), warna chalti hui ACTIVE hi rahegi.
     let outcome = null, exitIdx = null, exitPrice = null;
     if (status === "ACTIVE" && entry != null && partial.entryIdx != null) {
-      const oc = tradeOutcome(cs, dir, entry, sl, tp1, fibLow, partial.zone, partial.entryIdx + 1);
+      const oc = tradeOutcome(partial.entryIdx >= n && nextCandle ? [...cs, nextCandle] : cs, dir, entry, sl, tp1, fibLow, partial.zone, partial.entryIdx);
       if (oc) {
         status = "CLOSED";
         outcome = oc.outcome; exitIdx = oc.exitIdx; exitPrice = oc.exitPrice;
@@ -1954,9 +1960,12 @@ function analyze(cs, htfZones = [], opts = {}) {
         zone,
         testIdx: tIdx,
         entryIdx,
-        // Turtle soup me sweep khud confirmation hai — background simple
-        // zone-test se ACTIVE nahi karega, engine foreground me confirm karega
-        confirmReady: false
+        // Turtle soup background confirm: spec kind=sweep hai — background
+        // sirf zone touch par nahi, next unmitigated PD array tak sweep +
+        // paar body close na honay par hi ACTIVE notify karega (16 Dec:
+        // har model par confirm hotay hi notification chahiye).
+        confirmReady: status === "FORMING" && !!nextPd && tIdx == null,
+        confirmSpec: nextPd && tIdx == null ? { requireLeave: false, leftAlready: true, fromTs: last ? last.t : null, zoneBottom: Math.min(zone.bottom, zone.top), zoneTop: Math.max(zone.bottom, zone.top), dir: s, kind: "sweep", sweepLevel: s === 1 ? nextPd.top : nextPd.bottom } : null
       });
     };
     const m9 = sweepBeyond("SBT Model 9 (Turtle Soup)", z2, "area of 2");
@@ -2130,10 +2139,11 @@ function analyze(cs, htfZones = [], opts = {}) {
             zone: advZone,
             testIdx,
             entryIdx,
-            // Advance return test ka rule alag hai — background spec se
-            // ACTIVE nahi bheje ga, engine app khulne par confirm kare ga
-            confirmReady: false,
-            confirmSpec: null
+            // Advance unmitigated SnD return test background spec se bhi
+            // confirm hoga (zone test + paar close na ho); mitigated par
+            // IDM/sweep lazmi hai, wahan background ACTIVE nahi bheje ga.
+            confirmReady: status === "FORMING" && !adv.mitigated,
+            confirmSpec: status === "FORMING" && !adv.mitigated ? { requireLeave: true, leftAlready: true, fromTs: last ? last.t : null, zoneBottom: Math.min(advZone.bottom, advZone.top), zoneTop: Math.max(advZone.bottom, advZone.top), dir: s, kind: "test" } : null
           }));
         }
       }
