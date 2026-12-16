@@ -54,12 +54,70 @@ async function fredSeries(def) {
   // CPI/PCE/PPI: space me inflation barhna USD score me +1 (hawkish), girna -1 — change-based wahi rakha
   return { id, label, sector, unit, value, previousValue: prev, change, date: last.date, score, error: null };
 }
+
+// ===== Currency Strength Meter (khud calculate, koi scraping nahi) =====
+// 7 USD legs ke daily closes se 28 crosses derive hotay hain.
+// Trend score: cross price SMA20 se upar + SMA5>SMA20 = uptrend (+1),
+// dono neeche = downtrend (-1), warna 0. Total har currency -7..+7.
+const CCYS = ['EUR','GBP','AUD','NZD','USD','CAD','CHF','JPY'];
+const FX_LEGS = { EUR:['EURUSD=X',1], GBP:['GBPUSD=X',1], AUD:['AUDUSD=X',1], NZD:['NZDUSD=X',1],
+  CAD:['USDCAD=X',-1], CHF:['USDCHF=X',-1], JPY:['USDJPY=X',-1] };
+function yahooSeries(txt){
+  try{ const r=JSON.parse(txt).chart.result[0]; const ts=r.timestamp||[];
+    const cl=r.indicators.quote[0].close||[]; const out={};
+    ts.forEach((t,i)=>{ if(cl[i]!=null&&isFinite(cl[i])) out[new Date(t*1000).toISOString().slice(0,10)]=cl[i]; });
+    return out; }catch(e){ return {}; }
+}
+function sma(a,n){ if(a.length<n) return null; let s=0; for(let i=a.length-n;i<a.length;i++)s+=a[i]; return s/n; }
+function trendScore(series){ // series: purani se nayi closes
+  if(!series||series.length<21) return 0;
+  const last=series[series.length-1], s20=sma(series,20), s5=sma(series,5);
+  if(s20==null||s5==null) return 0;
+  if(last>s20&&s5>s20) return 1;
+  if(last<s20&&s5<s20) return -1;
+  return 0;
+}
+function computeStrength(usdVal){ // usdVal: {EUR:{date:usdValue},...,USD:{date:1}}
+  const dates=[...new Set(Object.values(usdVal).flatMap(o=>Object.keys(o)))].sort();
+  const cross=(a,b,upto)=>dates.filter(d=>d<=upto&&usdVal[a][d]!=null&&usdVal[b][d]!=null)
+    .map(d=>usdVal[a][d]/usdVal[b][d]);
+  const totalsAt=(upto)=>{ const m={},tot={};
+    CCYS.forEach(a=>{ m[a]={}; tot[a]=0; });
+    for(let i=0;i<CCYS.length;i++)for(let j=i+1;j<CCYS.length;j++){
+      const a=CCYS[i],b=CCYS[j],sc=trendScore(cross(a,b,upto));
+      m[a][b]=sc; m[b][a]=-sc; tot[a]+=sc; tot[b]-=sc; }
+    CCYS.forEach(a=>{ m[a][a]=null; });
+    return {matrix:m,totals:tot}; };
+  const lastDate=dates[dates.length-1], prevDate=dates[dates.length-2]||lastDate;
+  const now=totalsAt(lastDate), yest=totalsAt(prevDate);
+  const pct={}; CCYS.forEach(c=>{ const a=usdVal[c][lastDate],b=usdVal[c][prevDate];
+    pct[c]=(a!=null&&b)?(a/b-1)*100:null; });
+  const ranked=[...CCYS].sort((x,y)=>now.totals[y]-now.totals[x]);
+  return { currencies:CCYS, matrix:now.matrix, totals:now.totals, totalsYesterday:yest.totals,
+    pctVsUsd:pct, strongest:ranked[0], weakest:ranked[ranked.length-1],
+    date:lastDate, method:'28 crosses, trend = price vs SMA20 + SMA5 vs SMA20 (daily closes, Yahoo FX)' };
+}
+async function currencyStrength(){
+  const entries=await Promise.all(Object.entries(FX_LEGS).map(async([c,[sym,dir]])=>{
+    const txt=await getText('https://query1.finance.yahoo.com/v8/finance/chart/'+sym+'?range=3mo&interval=1d',15000);
+    const raw=yahooSeries(txt); const out={};
+    Object.entries(raw).forEach(([d,v])=>{ out[d]=dir===1?v:1/v; });
+    return [c,out];
+  }));
+  const usdVal={USD:{}}; let ok=0;
+  entries.forEach(([c,o])=>{ usdVal[c]=o; if(Object.keys(o).length>=21)ok++; });
+  if(ok<5) return null;
+  const dates=[...new Set(Object.values(usdVal).flatMap(o=>Object.keys(o)))];
+  dates.forEach(d=>{ usdVal.USD[d]=1; });
+  return computeStrength(usdVal);
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Cache-Control', 's-maxage=900, stale-while-revalidate=3600');
   if (CACHE && Date.now() - CACHE_T < 15 * 60 * 1000) { res.status(200).json(CACHE); return; }
   const enc = encodeURIComponent;
-  const [vixT, tnxT, dxyT, cotT, oiT, newsT, vixF, tnxF, dxyF, ...fred] = await Promise.all([
+  const [vixT, tnxT, dxyT, cotT, oiT, newsT, vixF, tnxF, dxyF, strength, ...fred] = await Promise.all([
     getText('https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX?range=5d&interval=1d'),
     getText('https://query1.finance.yahoo.com/v8/finance/chart/%5ETNX?range=5d&interval=1d'),
     getText('https://query1.finance.yahoo.com/v8/finance/chart/DX-Y.NYB?range=5d&interval=1d'),
@@ -69,6 +127,7 @@ module.exports = async (req, res) => {
     getText('https://fred.stlouisfed.org/graph/fredgraph.csv?id=VIXCLS&cosd=' + new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10)),
     getText('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DGS10&cosd=' + new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10)),
     getText('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DTWEXBGS&cosd=' + new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10)),
+    currencyStrength().catch(()=>null),
     ...FRED.map(fredSeries),
   ]);
   let vix = yahooLast(vixT), tnx = yahooLast(tnxT), dxy = yahooLast(dxyT);
@@ -87,7 +146,11 @@ module.exports = async (req, res) => {
   let news = [];
   try { news = (JSON.parse(newsT) || []).filter(e => e.country === 'USD'); } catch (e) {}
   if (CACHE) fred.forEach((f,i)=>{ if(f.score==null && CACHE.fred[i] && CACHE.fred[i].score!=null) fred[i]=CACHE.fred[i]; });
-  const out = { asOf: new Date().toISOString(), vix, tnx, dxy, dxyLabel, cot, oi, fred, news };
+  let strengthOut = strength || (CACHE && CACHE.strength) || null;
+  const out = { asOf: new Date().toISOString(), vix, tnx, dxy, dxyLabel, cot, oi, fred, news, strength: strengthOut };
   CACHE = out; CACHE_T = Date.now();
   res.status(200).json(out);
 };
+
+module.exports.computeStrength = computeStrength;
+module.exports.trendScore = trendScore;
