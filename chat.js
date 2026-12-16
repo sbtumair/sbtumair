@@ -53,6 +53,9 @@ const KB = [
 ["model 7b","Model 7B (Lecture 17): IDM B BoS se pehle independent support hai, MB se overlap bilkul nahi, aur FVG 7B me nahi hai (SnD/OB/two-candle chalega). Sweep + 2 test, testing candle paar close na kare, agli candle buy, target 3."],
 ["model 8a","Model 8A (Lecture 17): Inducement A level 1/Mitigation Block par — wahi kaam jo 7A level 2 par karta hai. Sweep ke baad MB test, testing candle paar body close na kare, agli candle entry, target 3."],
 ["model 8b","Model 8B (Lecture 17): Inducement B level 1/MB par, aur 8B me FVG bhi chalega (7B se farq). Sweep + MB test, testing candle paar close na kare, agli candle entry, target 3."],
+["partial","Partial Close (Lecture 25/27): Partial close subjective hai — sir ne exact percentage nahi parhayi, main invent nahi karunga. Usool ye hai: pehla target \"3\" hai, wahan partial + breakeven aam plan hai (swing style, Lecture 27), aur final outcome kam az kam 1:2 RR lazmi hai (Lecture 25). Apna partial plan trade se pehle likho, beech me badlo mat."],
+["currency strength","Currency Strength / USD Score (Lecture 30-32): Har currency ke economic data ko actual vs forecast par +1/0/-1 score karke jodte hain. USD score positive/strong ho to aam tor par gold par pressure, negative/weak ho to gold ko support milta hai — lekin ye background information hai, signal nahi. Ek news par direction nikalna sab se bari ghalti hai; Technical + COT + Risk + Economic Health ka combination dekho. Live USD score Fundamentals tab par hai aur mere mukammal jawab me bhi aata hai."],
+["rr reward","RR / Risk-Reward (Lecture 25): Minimum RR 1:2 lazmi hai — is se kam ho to trade reject karo, chahe setup kitna hi acha lage. Pehla target \"3\" hai, phir fib 141-161. Risk 0.5-2% se zyada kabhi nahi, MSS/B-grade par risk aadha (Lecture 28/29)."],
 ["phase impulse","Following Impulse (Lecture 22/23): Phase A ka target \"3\" hai. \"3\" ke baad BoS ho jaye to Phase B unlock hota hai, fib 141-161 target. Chhota timeframe entry sirf compulsion par, M1 recommended nahi. Bara timeframe setup ideal hai."]
 ];
 function norm(q){return String(q||"").toLowerCase()
@@ -142,10 +145,13 @@ function expertAdvice(tf,a,ctx,askedDir,en){
                                   :("Agli high-impact USD news: \""+nx.title+"\" "+when+" PKT ("+mins+" minute baqi) — us se pehle breakeven/exit ka plan rakho.");
  }
  // Fundamentals expectation (sirf information, signal nahi — Lecture 30)
- let fundLine=null;
+ let fundLine=null,usdLine=null;
  if(ctx.fundText){
-   const m=String(ctx.fundText).split("\n").map(s=>s.trim()).filter(s=>/expect|risk off|risk on/i.test(s)&&s.length>25);
-   if(m.length)fundLine=(en?"Fundamentals (information only, not a signal): ":"Fundamentals (sirf information, signal nahi): ")+m[0].slice(0,260);
+   const lines=String(ctx.fundText).split("\n").map(s=>s.trim()).filter(Boolean);
+   const m=lines.filter(s=>/expect|risk off|risk on/i.test(s)&&s.length>25);
+   if(m.length)fundLine=(en?"Expectation (information only, not a signal): ":"Expectation (sirf information, signal nahi): ")+m[0].slice(0,300);
+   const u=lines.find(s=>/USD score|USD Economic Score|Total score/i.test(s));
+   if(u)usdLine=(en?"Currency strength — ":"Currency strength — ")+u.slice(0,220);
  }
  const why=[];
  why.push(tf+" "+(en?"bias is":"bias")+" "+biasWord(a.dir,en)+(a.dirReason?" — "+a.dirReason:""));
@@ -156,8 +162,11 @@ function expertAdvice(tf,a,ctx,askedDir,en){
  if(a.fiveWaves&&a.fiveWaves.status)why.push(a.fiveWaves.status);
  if(a.hiddenStructure&&a.hiddenStructure.status)why.push(a.hiddenStructure.status);
  if(failed.length)why.push((en?"Lecture 16 no-trade condition(s) active: ":"Lecture 16 ki no-trade condition lagi hai: ")+failed.map(c=>c.label).join("; ")+(en?" — no direct Model 1–5 trade, wait for inducement/sweep (Lecture 17).":" — direct Model 1–5 trade nahi, inducement/sweep ka wait karo (Lecture 17)."));
+ if(!newsLine)newsLine=en?"No high-impact USD news in the next 2 hours (jo calendar load hai us ke hisab se).":"Aglay 2 ghantay me koi high-impact USD news nahi hai (jo calendar load hai us ke hisab se).";
  if(newsLine)why.push(newsLine);
+ if(usdLine)why.push(usdLine);
  if(fundLine)why.push(fundLine);
+ if(!usdLine&&!fundLine)why.push(en?"Fundamentals data has not loaded yet — open the Fundamentals tab once, then ask again for USD score + expectation.":"Fundamentals data abhi load nahi hua — Fundamentals tab ek dafa kholo, phir dobara poochho, USD score + expectation bhi shamil hoga.");
  // Faisla
  let verdict,levels=[],change=[];
  const want=askedDir; // 1 buy, -1 sell, 0 koi bhi
@@ -198,22 +207,125 @@ function expertAdvice(tf,a,ctx,askedDir,en){
    change.push(en?"A zone test with no body close beyond it, then next-candle entry (Lecture 8) — or inducement/sweep models 7–10 if a Lecture 16 condition is active. The bell on the FORMING card will alert you when it activates."
                  :"Zone test ho, testing candle paar body close na kare, phir agli candle entry (Lecture 8) — ya Lecture 16 condition ho to inducement/sweep Model 7–10. FORMING card par bell laga do, ACTIVE honay par notification aa jayega.");
  }
- let out=L.verdict+": "+verdict+"\n\n"+L.why+":\n"+why.map(w=>"• "+w).join("\n");
+ // Mukammal saaf jawab headings ke saath (Umair 16 Dec): sawal chhota ho
+ // tab bhi faisla, har TF bias, levels/zones, five waves, hidden,
+ // conditions, USD/fundamentals, news, risk/RR aur agla step sab mile.
+ const allTf=["W1","D1","H4","H2","H1","M30","M15","M5"].map(t=>{
+   const x=analyses[t];
+   if(!x||(x.dir!==1&&x.dir!==-1))return t+": "+(en?"not loaded/clear yet":"abhi load/clear nahi");
+   const st=(x.setups||[]).map(y=>y.status+" "+y.model+" "+dirWord(y.dir,en)).join(", ");
+   return t+": "+biasWord(x.dir,en)+(st?" — "+st:"");
+ });
+ const condLines=(a.conditions||[]).length
+   ? a.conditions.map(c=>(c.pass===false?"❌ LAGI HAI — ":"✅ CLEAR — ")+c.label)
+   : [(en?"Conditions data not available for this timeframe yet.":"Is timeframe ki conditions data abhi available nahi.")];
+ const fwLine=(a.fiveWaves&&a.fiveWaves.status)?a.fiveWaves.status:(en?"Five waves: not counting yet — pehle \"3\" confirm ho (Lecture 5).":"Five waves: abhi count nahi hoti — pehle \"3\" confirm ho (Lecture 5).");
+ const hsLine=(a.hiddenStructure&&a.hiddenStructure.status)?a.hiddenStructure.status:(en?"Hidden structure: none formed right now (mother candle range me ABC nahi bana, Lecture 6).":"Hidden structure: abhi nahi bana (mother candle range me ABC nahi bana, Lecture 6).");
+ let out=L.verdict+": "+verdict;
+ out+="\n\n📊 "+(en?"Every timeframe bias":"Har timeframe ka bias")+":\n"+allTf.map(w=>"• "+w).join("\n");
+ out+="\n\n"+L.why+":\n"+why.map(w=>"• "+w).join("\n");
+ out+="\n\n🌊 Five Waves + Hidden Structure:\n• "+fwLine+"\n• "+hsLine;
+ out+="\n\n✅/❌ Lecture 16 Conditions ("+tf+"):\n"+condLines.map(w=>"• "+w).join("\n");
  if(levels.length)out+="\n\n"+L.levels+":\n"+levels.map(w=>"• "+w).join("\n");
- if(change.length)out+="\n\n"+L.change+":\n"+change.map(w=>"• "+w).join("\n");
- out+="\n\n"+L.risk+": "+(en?"SL beyond the nearest PD array, lot size from SL pips every trade, daily loss max 3% (Lecture 25/33). MSS/B-grade trades half risk (Lecture 28/29)."
-                            :"SL nearest PD array ke paar, lot size har trade par SL pips se, daily loss max 3% (Lecture 25/33). MSS/B-grade trade par risk aadha (Lecture 28/29).");
+ out+="\n\n"+L.risk+" / RR: "+(en?"SL beyond the nearest PD array, lot size from SL pips every trade, minimum RR 1:2, risk 0.5–2% maximum, daily loss max 3% (Lecture 25/33). MSS/B-grade trades half risk (Lecture 28/29)."
+                            :"SL nearest PD array ke paar, lot size har trade par SL pips se, minimum RR 1:2, risk 0.5–2% se zyada kabhi nahi, daily loss max 3% (Lecture 25/33). MSS/B-grade trade par risk aadha (Lecture 28/29).");
+ const nextStep=change.slice();
+ if(forming.length&&!act)nextStep.push(en?"Say \"alert laga do\" and I will switch the bell on — you will be notified the moment it becomes ACTIVE, with Entry/SL/TP."
+                                        :"\"Alert laga do\" bolo to main khud bell on kar dunga — ACTIVE hotay hi Entry/SL/TP ke saath notification milega.");
+ out+="\n\n➡️ "+(en?"Next step":"Agla step")+":\n"+nextStep.map(w=>"• "+w).join("\n");
  return out+foot;
 }
+
+// ===== Chat se alert lagana (Umair 16 Dec 2026) =====
+// "mujhy alert do jab 5m par active hogi with TP and SL" — Chat khud
+// bell/watch on karega. Asal bell host (index.html / space) lagata hai
+// ctx.setAlert callback se; chat sirf setup chun kar confirm karta hai.
+function isAlertIntent(q){
+ return /\b(alert|notify|notification|bell)\b/.test(q)
+   ||/bata dena|bata daina|bata dena jab|khabar dena|khabar karna|inform kar/.test(q)
+   ||(/jab/.test(q)&&/active/.test(q)&&/\b(do|dena|bata|lagao|laga)\b/.test(q));
+}
+function alertAnswer(tf,a,ctx,q){
+ const en=isEnglish(q);
+ const setups=(a&&a.setups)||[];
+ const want=/\b(buy|long)\b/.test(q)&&!/\b(sell|short)\b/.test(q)?1:(/\b(sell|short)\b/.test(q)&&!/\b(buy|long)\b/.test(q)?-1:0);
+ const pick=list=>list.find(s=>!want||s.dir===want)||null;
+ const act=pick(setups.filter(s=>s.status==="ACTIVE"));
+ const form=pick(setups.filter(s=>s.status==="FORMING"));
+ const target=act||form||null;
+ let hostOk=false;
+ if(typeof ctx.setAlert==="function"){
+   try{hostOk=ctx.setAlert({tf:tf,setup:target,dir:want||(target?target.dir:0)})!==false;}catch(e){hostOk=false;}
+ }
+ const foot=en?"\n\nThis is advice based on SBT lecture rules — no profit guarantee. The final decision is yours."
+              :"\n\nYe mashwara SBT lectures ke rules par hai — profit ki guarantee nahi. Final faisla tumhara apna hai.";
+ if(!hostOk){
+   return (en?"I understood the alert request for "+tf+", but the alert system could not be switched on here. Use the bell button on the FORMING card in the Trades tab."
+             :"Alert ki baat samajh aa gayi ("+tf+"), lekin yahan alert system on nahi ho saka. Trades tab me FORMING card par bell wala button daba do.")+foot;
+ }
+ if(act){
+   return "🔔 "+(en?"Alert is ON — and good news, this setup is already ACTIVE.":"Alert lag gaya — aur khushkhabri, ye setup pehle se ACTIVE hai.")
+     +"\n\n"+setupLine(act,tf)
+     +(act.rr1!=null?"\nRR 1:"+Number(act.rr1).toFixed(2):"")
+     +(en?"\n\nYou will be notified on TP/SL/breakeven updates for this trade.":"\n\nIs trade ke TP/SL/breakeven update par notification milega.")
+     +foot;
+ }
+ if(form){
+   const pl=form.planned||{};
+   return "🔔 "+(en?"Alert is ON for "+tf+". When this setup becomes ACTIVE you will get a notification with Entry, SL and TP."
+                   :"Alert lag gaya "+tf+" ke liye. Jab ye setup ACTIVE hoga to Entry, SL aur TP ke saath notification milega.")
+     +"\n\n"+setupLine(form,tf)+(en?" (planned levels, unconfirmed)":" (planned levels hain, confirm nahi)")
+     +(pl.rr1!=null?"\n"+(en?"Planned RR 1:":"Planned RR 1:")+Number(pl.rr1).toFixed(2):"")
+     +(form.completion?"\n\n"+(en?"What is still pending: ":"Baqi condition: ")+form.completion:"")
+     +(en?"\n\nDo not enter before the ACTIVE notification — entering early is against the method."
+         :"\n\nACTIVE notification se pehle entry nahi leni — pehle ghusna method ke khilaf hai.")
+     +foot;
+ }
+ return "🔔 "+(en?"Alert watch is ON for "+tf+", but honestly: there is no FORMING/ACTIVE setup on "+tf+" right now"+(a?" (bias "+biasWord(a.dir,en)+")":" (live analysis abhi load nahi hua)")+", so there are no Entry/SL/TP levels to give yet — I will not invent them."
+                 :"Alert watch lag gaya "+tf+" ke liye, lekin imaandari se: abhi "+tf+" par koi FORMING/ACTIVE setup nahi hai"+(a?" (bias "+biasWord(a.dir,en)+" hai)":" (live analysis abhi load nahi hua)")+", is liye Entry/SL/TP levels abhi nahi de sakta — invent nahi karunga.")
+   +(en?"\n\nAs soon as a setup forms on "+tf+", the bell will switch on by itself and you will be notified when it becomes ACTIVE, with Entry/SL/TP."
+       :"\n\nJaise hi "+tf+" par setup bane ga, bell khud lag jayegi aur ACTIVE honay par Entry/SL/TP ke saath notification milega.")
+   +foot;
+}
+
+
+function capabilityAnswer(ctx,en){
+ const analyses=ctx.analyses||{};
+ const tf=ctx.tf||"H1";const a=analyses[tf];
+ let haal="";
+ if(a&&(a.dir===1||a.dir===-1)){
+   const act=[],form=[];
+   Object.keys(analyses).forEach(t=>{(analyses[t].setups||[]).forEach(x=>{
+     if(x.status==="ACTIVE")act.push(t+" "+x.model+" "+dirWord(x.dir,en));
+     if(x.status==="FORMING")form.push(t+" "+x.model+" "+dirWord(x.dir,en));});});
+   haal=(en?"\n\nLive market right now: ":"\n\nLive market ka haal abhi: ")
+     +tf+" "+(en?"bias":"bias")+" "+biasWord(a.dir,en)
+     +(ctx.price?", price "+fmt(ctx.price):"")
+     +". "+(act.length?(en?"ACTIVE: ":"ACTIVE hai: ")+act.join(", "):(en?"No ACTIVE trade right now.":"Abhi koi ACTIVE trade nahi."))
+     +(form.length?" FORMING: "+form.join(", ")+".":"");
+ }else{
+   haal=en?"\n\nLive analysis is still loading — open the Trades tab once and I will give the full live picture."
+          :"\n\nLive analysis abhi load ho raha hai — Trades tab ek dafa kholo, phir main mukammal live haal dunga.";
+ }
+ if(en)return "I am your SBT expert advisor. I work from SBT Lectures 1-33 and the app's live analysis.\n\nWhat I can do:\n• Tell you BUY, SELL or WAIT for any timeframe, with reasons — ask \"M5 par buy banti hai ya nahi\"\n• Full picture in one answer: every timeframe bias, structure levels, zones, five waves, hidden structure, Lecture 16 conditions, USD strength, fundamentals, news time, Entry/SL/TP/RR and the next step\n• Set an alert for you — say \"M5 par alert laga do jab active hogi\" and I will switch the bell on\n• Explain any model (1-10), BoS/MSS, inducement, fib, risk, COT or fundamentals from the lectures"+haal+"\n\nNo profit guarantee — the final decision is always yours.";
+ return "Main tumhara SBT expert advisor hun. Main SBT Lectures 1-33 ke rules aur app ke live analysis se kaam karta hun.\n\nMain ye kar sakta hun:\n• Kisi bhi timeframe par BUY, SELL ya WAIT ka faisla wajah ke saath — poochho \"M5 par buy banti hai ya nahi\"\n• Ek hi jawab me mukammal picture: har timeframe ka bias, structure levels, zones, five waves, hidden structure, Lecture 16 conditions, USD strength, fundamentals, news time, Entry/SL/TP/RR aur agla step\n• Tumhare liye alert laga sakta hun — bolo \"M5 par alert laga do jab active hogi\", main khud bell on kar dunga\n• Koi bhi model (1-10), BoS/MSS, inducement, fib, risk, COT ya fundamentals lectures se samjha sakta hun"+haal+"\n\nProfit ki guarantee nahi hai — final faisla hamesha tumhara apna hai.";
+}
+
 function answerChat(question,ctx){
  ctx=ctx||{};const q=norm(question);
  if(!q)return "Sawal likho — maslan: \"M30 par bias shift hua hai ya abhi bearish hai?\" ya \"Model 7B kya hai?\"";
- if(/^(salam|assalam|hello|hi|hey)/.test(q))return "Wa alaikum assalam Umair. Main sirf SBT Lectures 1-33 ke knowledge aur app ke live analysis se jawab deta hun. Poochho maslan: M30 bias, active trades, koi model, ya fundamentals ka haal.";
+ if(/^(salam|assalam|hello|hi|hey|aoa)\b/.test(q)||/tum (kia|kya) (kr|kar) sakty|tum (kia|kya) (kr|kar) sakte|tum kon ho|tum kaun ho|who are you|what can you do|tumhari (salahiyat|khubi)|apna taaruf|introduce/.test(q)){
+   const greet=/^(salam|assalam|aoa)\b/.test(q)?"Wa alaikum assalam Umair. ":"";
+   return greet+capabilityAnswer(ctx,isEnglish(q));
+ }
  const analyses=ctx.analyses||{};
  const tf=detectTF(q,ctx.tf||"H1");
  const a=analyses[tf]||null;
  // Expert advice sawal: buy/sell banti hai, trade lun ya wait, mashwara
  // Live-intent hamesha lecture keywords se PEHLE check hoga (routing bug fix)
+ if(isAlertIntent(q)){
+   return alertAnswer(tf,a,ctx,q);
+ }
  const adviceQ=/buy banti|sell banti|banti hai|banta hai|trade lun|trade lu|wait karun|wait karu|bias kya hai|abhi kya karna|kya karna chahiye|kya karun|kya karu|mashwara|advice|should i|entry (lun|lu|leni)|long karun|short karun|buy karun|sell karun|acha time|good time|trade ka time|abhi trade|trade (lun|lu|karun|karu|leni|lena)|leni chahiye|lena chahiye/.test(q)
    ||(/\b(buy|sell|long|short)\b/.test(q)&&/\b(banti|banta|karun|karu|lun|lu|should|good|ok|theek|sahi|chahiye)\b/.test(q));
  if(adviceQ){
@@ -225,7 +337,7 @@ function answerChat(question,ctx){
  // "h1 par kya hai", sirf timeframe naam, "gold ka batao", "kya scene hai"
  // — ye sab live haal ka sawal hai, lecture definition nahi.
  // Lekin specific topic (model/bos/lecture...) ho to lecture jawab hi jaye.
- const topicQ=/model|lecture|bos|mss|inducement|turtle|fvg|order block|mitigation|hidden|minor|fib|breakeven|risk|lot|cot|vix|fundamental|news|demand|supply|condition|sentiment|psychology|backtest|overextended|directional|five waves|qml|breaker|kya hota|matlab|define|definition/.test(q);
+ const topicQ=/model|lecture|bos|mss|inducement|turtle|fvg|order block|mitigation|hidden|minor|fib|breakeven|risk|lot|cot|vix|fundamental|news|demand|supply|condition|sentiment|psychology|backtest|overextended|directional|five waves|qml|breaker|partial|currency|strength|\brr\b|kya hota|matlab|define|definition/.test(q);
  if(!topicQ){
    const filler=new Set(["mujhy","mujhe","mujh","ko","pr","par","per","ka","ki","ke","btao","batao","bata","btayen","bataen","do","samjhao","samjha","kya","hai","h","scene","haal","update","gold","xau","xauusd","market","abhi","chal","raha","rahi","kaisi","kaisa","bhai","zara","please","tell","me","about","what","is","the","on","in","of","m5","5m","m15","15m","m30","30m","h1","1h","h2","2h","h4","4h","d1","1d","w1","1w","minute","min","hour","ghanta","ghante"]);
    const rest=q.split(" ").filter(w=>w&&!filler.has(w));
@@ -239,7 +351,7 @@ function answerChat(question,ctx){
    }
  }
  // Live sawal
- if(/bias|direction|shift|bearish|bullish|trend|structure.*(kya|haal)|side/.test(q)&&!/model|kya hota|define|matlab/.test(q)){
+ if(/bias|direction|shift|bearish|bullish|trend|structure.*(kya|haal)|side/.test(q)&&!/model|kya hota|define|matlab|hidden|minor|five waves/.test(q)){
    return biasAnswer(tf,a,ctx);
  }
  if(/active|chal rahi|running trade/.test(q)){
@@ -260,20 +372,31 @@ function answerChat(question,ctx){
    }
    const kb=KB.find(k=>k[0]==="conditions");return kb[1];
  }
- if(/entry|sl |stop loss|tp |target|levels/.test(q)&&a&&(a.setups||[]).length){
+ if(/entry|sl |stop loss|tp |target|levels/.test(q)&&!/fib/.test(q)&&a&&(a.setups||[]).length){
    return tf+" ke levels:\n"+a.setups.map(s=>"• "+setupLine(s)).join("\n")+"\n\nSL nearest PD array ke paar, minimum RR 1:2, risk 0.5-2% (Lecture 25). Planned levels FORMING par hain, confirmation ke baghair entry nahi.";
  }
- if(/fundamental|cot|vix|open interest|expect|news/.test(q)){
-   if(ctx.fundText)return ctx.fundText+"\n\nSir ka usool: ek news par direction nahi, Technical + COT + Risk + Economic Health ka combination (Lecture 30). Ye information hai, signal nahi.";
+ if(/news/.test(q)&&!/fundamental/.test(q)){
+   const now=ctx.now||Date.now();
+   const upcoming=(ctx.news||[]).filter(x=>x&&isFinite(x.t)&&x.t>now-5*60*1000).sort((x,y)=>x.t-y.t).slice(0,5);
+   if(upcoming.length)return "Aane wali high-impact USD news (PKT):\n"+upcoming.map(x=>{const mins=Math.round((x.t-now)/60000);return "• "+new Date(x.t).toLocaleString("en-GB",{timeZone:"Asia/Karachi",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"})+" PKT — "+x.title+(mins>=0?" ("+mins+" minute baqi)":" (abhi aayi hai)");}).join("\n")+"\n\nNews se 5 minute pehle alert aayega. News par trade mat karo — spread/slippage barh sakta hai, news ke baad structure confirm karke setup dekho (Lecture 30).";
+   return "Jo calendar load hai us ke hisab se aane wali high-impact USD news abhi list me nahi hai. News tab kholo, wahan aaj ki poori list PKT me hai. Usool: news par trade nahi, news ke baad structure confirm karo (Lecture 30).";
+ }
+ if(/fundamental|cot|vix|open interest|expect|currency strength|usd strong|usd weak|dollar strong|dollar weak/.test(q)){
+   const defKey=/cot/.test(q)?"cot":/vix/.test(q)?"vix":/currency strength|usd|dollar/.test(q)?"currency strength":"fundamentals";
+   const def=KB.find(k=>k[0]===defKey);
+   if(ctx.fundText)return (def?def[1]+"\n\nLive haal:\n":"")+ctx.fundText+"\n\nSir ka usool: ek news par direction nahi, Technical + COT + Risk + Economic Health ka combination (Lecture 30). Ye information hai, signal nahi.";
    const kb=KB.find(k=>/cot|vix|fundamentals/.test(q)&&k[0].includes(q.match(/cot|vix|fundamental/)[0].slice(0,3)))||KB.find(k=>k[0]==="fundamentals");
    return kb[1]+"\n\nLive data ke liye Fundamentals tab kholo, wahan auto data aur \"ab kya expect hai\" summary hai.";
  }
  if(/demand|supply/.test(q)&&/valid|kab tak|haal/.test(q)&&ctx.htfText)return ctx.htfText;
+ if(/partial/.test(q))return KB.find(k=>k[0]==="partial")[1];
+ if(/\brr\b|risk reward|reward ratio/.test(q))return KB.find(k=>k[0]==="rr reward")[1];
+ if(/currency strength/.test(q)){const d=KB.find(k=>k[0]==="currency strength")[1];return ctx.fundText?d+"\n\nLive haal:\n"+ctx.fundText:d;}
  // Model number seedha
  const mm=q.match(/model\s*(10|[1-9])(?!\d)\s*([ab])?/);
  if(mm){
    const key="model "+mm[1];
-   const kb=KB.find(k=>k[0]===key);
+   const kb=(mm[2]?KB.find(k=>k[0]===key+mm[2]):null)||KB.find(k=>k[0]===key);
    if(kb)return kb[1];
  }
  // Knowledge search: token overlap
@@ -285,8 +408,13 @@ function answerChat(question,ctx){
    if(score>bestScore){bestScore=score;best=k;}
  });
  if(best&&bestScore>=4)return best[1];
- return "Ye baat SBT Lectures 1-33 me nahi parhayi gayi, is liye main apni taraf se ya net se jawab nahi dunga. Lectures ke andar ka sawal poochho — maslan kisi timeframe ka bias, active/forming setups, koi model (1-10), BoS/MSS, inducement, fib, risk, COT ya fundamentals.";
+ // Inkar sirf waqai bahar ke topic par. Trading/market se jura sawal ho to
+ // madadgar live jawab do, inkar nahi (Umair 16 Dec).
+ if(/gold|market|trade|trading|buy|sell|price|chart|candle|setup|entry|exit|profit|loss|dollar|usd|forex|pair|signal|analysis|trend|level|zone/.test(q)){
+   return expertAdvice(tf,a,ctx,0,isEnglish(q));
+ }
+ return "Ye topic SBT Lectures 1-33 aur trading se bahar hai, is par main jawab nahi dunga.\n\n"+capabilityAnswer(ctx,isEnglish(q));
 }
-global.SBTChat={answerChat,KB,detectTF,expertAdvice};
-if(typeof module!=="undefined"&&module.exports)module.exports={answerChat,KB,detectTF,expertAdvice};
+global.SBTChat={answerChat,KB,detectTF,expertAdvice,isAlertIntent,alertAnswer,capabilityAnswer};
+if(typeof module!=="undefined"&&module.exports)module.exports={answerChat,KB,detectTF,expertAdvice,isAlertIntent,alertAnswer,capabilityAnswer};
 })(typeof window!=="undefined"?window:globalThis);
