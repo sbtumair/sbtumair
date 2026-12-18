@@ -76,7 +76,19 @@ window.fetch=function(url,opts){try{var u=typeof url==='string'?url:url.url;var 
  <button class="btn" onclick="oandaSave()">OANDA Token Save Karo + Feed Lagao</button>
  <button class="btn" style="background:#374151;color:#e5e7eb" onclick="oandaClear()">Token Delete / Change Karo</button>
  <div class="small" id="oaStatus"></div></div></details>
- <details class="card"><summary>Feed Comparison</summary><div style="margin-top:6px"><b>Feed Comparison / Advice — konsi feed kitni accurate hai</b><div class="small">
+ <details class="card"><summary>4) cTrader Feed (IC Markets demo, read-only)</summary><div style="margin-top:6px"><b>4) cTrader Feed — IC Markets demo, sirf read-only (scope: accounts)</b>
+<div class="small">Approval mil gaya hai, app Active hai. Neeche apna <b>Client ID</b> aur <b>Client Secret</b> khud dalo — <b>chat me kabhi mat bhejna</b>. App (APK) me ye Android Keystore encrypted storage me save honge; website par sirf is browser ke local storage me (shared computer par mat dalo). Trading permission nahi li jayegi, sirf candles aayengi. <b>Exness pinned primary feed hi rahegi</b> — cTrader sirf tab chalegi jab tum feed buttons se cTrader select karo ge.<br>
+App se connect karo to Allow ke baad browser ke address me <b>?code=...</b> aayega — wo code copy karke foran (1 minute ke andar) neeche code wale khane me paste karke "Code se Connect Karo" dabao. Website se connect karo to ye khud ho jayega.<br>Steps: <b>1)</b> Client ID + Secret dal kar Save dabao. <b>2)</b> Redirect URI wahi rakho jo openapi.ctrader.com par app settings me hai (default https://sbtumair.vercel.app/ — agar wahan ye nahi hai to pehle wahan ye add karo). <b>3)</b> "cTrader Connect Karo" dabao, cTrader page par login karke Allow karo — wapas yahan aaoge to token khud save ho jayega aur feed lag jayegi. <b>4)</b> Phir oopar feed buttons se cTrader select karo.</div>
+<input id="ctClientId" placeholder="cTrader Client ID" autocomplete="off">
+<input id="ctClientSecret" type="password" placeholder="cTrader Client Secret" autocomplete="off">
+<input id="ctRedirect" placeholder="Redirect URI (default https://sbtumair.vercel.app/)" autocomplete="off">
+<button class="btn" onclick="ctSave()">Client ID/Secret Save Karo</button>
+<button class="btn" onclick="ctConnect()">cTrader Connect Karo (read-only Allow)</button>
+<input id="ctCode" placeholder="Authorization code (sirf app se connect karne par, 1 minute ke andar paste karo)" autocomplete="off">
+<button class="btn" onclick="ctExchangeCode()">Code se Connect Karo</button>
+<button class="btn" style="background:#374151;color:#e5e7eb" onclick="ctClear()">Credentials Delete Karo</button>
+<div class="small" id="ctStatus"></div></div></details>
+<details class="card"><summary>Feed Comparison</summary><div style="margin-top:6px"><b>Feed Comparison / Advice — konsi feed kitni accurate hai</b><div class="small">
 <b>TwelveData XAU/USD Spot:</b> Asal spot candles, price spot ke bohat qareeb. Free limit 800 credits/day, 8/minute — app cache se limit bachati hai. Note: weekend/market band honay par flat (bina movement wali) candles aa sakti hain, app ab unhen hata deti hai taake chart kharab na ho.<br>
 <b>OKX Gold (XAU-USDT-SWAP):</b> Free hai, koi key nahi chahiye. Ye perpetual swap hai, asal spot nahi — aam tor par spot se chand dollar ke andar rehta hai, lekin kabhi farq barh sakta hai. 24/7 chalta hai is liye weekend par bhi candles banti hain jo FXCM/spot chart se mukhtalif hongi.<br>
 <b>Yahoo GC=F:</b> COMEX gold futures hain, spot nahi. Spot se taqreeban $10–20 ka farq ho sakta hai (ek dafa $16 verify hua tha) — sirf fallback ke liye hai, analysis ke liye is par bharosa mat karo.<br>
@@ -246,7 +258,7 @@ function setSymbol(code){let f=SYMBOLS.find(x=>x[0]===code);if(!f)return;curSymb
  viewOffset=0;htfZones=[];htfRespect=[];allActiveTrades=[];allClosedTrades=[];allFormingTrades=[];allTfAnalysis={};allTfSummary={};watchByTf={};allActiveScanKey='';spot=null;candles=[];analysis=null;renderSymbols();loadCandles(false);tick();}
 
 let curFeed='exness';localStorage.setItem('curFeed','exness'); // website default: OKX Gold, baghair key
-const FEEDS=[['exness','Exness'],['twelvedata','TwelveData'],['okx','OKX Gold'],['yahoo','Yahoo GC=F'],['fxcm','FXCM'],['oanda','OANDA']];
+const FEEDS=[['exness','Exness'],['ctrader','cTrader'],['twelvedata','TwelveData'],['okx','OKX Gold'],['yahoo','Yahoo GC=F'],['fxcm','FXCM'],['oanda','OANDA']];
 function secGet(n){try{return window.AndroidBridge?AndroidBridge.getSecret(n):(localStorage.getItem('sec_'+n)||'');}catch(e){return '';}}
 function secSet(n,v){try{if(window.AndroidBridge)AndroidBridge.saveSecret(n,v);else localStorage.setItem('sec_'+n,v);}catch(e){}}
 function secClear(n){try{if(window.AndroidBridge)AndroidBridge.clearSecret(n);localStorage.removeItem('sec_'+n);}catch(e){}}
@@ -390,6 +402,11 @@ async function fetchCandlesFor(tf,feed,force,ttlSec){
       const cs=await fetchExnessCandles(tf);
       result={cs,source:'Exness XAUUSD (demo account feed)'+((tf==='M15'||tf==='H2'||tf==='W1')?' — '+tf+' Exness candles se aggregated hai (API ye timeframe direct nahi deti)':''),fallback:false,basis:'exness-XAUUSD'};
     }
+  }else if(feed==='ctrader'){
+    try{const cs=await fetchCTrader(tf);
+      result={cs,source:'cTrader IC Markets demo XAUUSD (read-only, scope accounts)',fallback:false,basis:'ctrader-XAUUSD'};}
+    catch(e){const cs=await fetchFallback(tf);
+      result={cs,source:'Yahoo '+curSymbol[5]+' fallback — cTrader nahi chali: '+ctStatusMsg,fallback:true,basis:'yahoo-'+curSymbol[0]};}
   }else if(feed==='twelvedata'){
     try{const cs=await fetchTwelveData(tf,force);
       result={cs,source:'TwelveData '+curSymbol[0]+' ('+curSymbol[2]+')',fallback:false,basis:'twelvedata-'+curSymbol[0]};}
@@ -1464,6 +1481,158 @@ async function loadHTF(seq,tf,feed,mainBasis){
   analyzeAndRender();
 }
 
+// ===== cTrader Open API (IC Markets demo, read-only scope=accounts) =====
+// Credentials sirf secure storage me (APK: Android Keystore; website: is
+// browser ka local storage). Chat/server/code me kabhi nahi. Exness pinned
+// primary hai — cTrader sirf select karne par chalti hai.
+let ctStatusMsg='';
+const CT_PERIOD={M5:5,M15:7,M30:8,H1:9,H4:10,D1:12,W1:13}; // H2 = H1 aggregate
+function ctRedirectUri(){return (secGet('ctrader_redirect')||'https://sbtumair.vercel.app/').trim();}
+function ctAuthUrl(clientId,redirectUri){
+  return 'https://id.ctrader.com/my/settings/openapi/grantingaccess/?client_id='+encodeURIComponent(clientId)
+    +'&redirect_uri='+encodeURIComponent(redirectUri)+'&scope=accounts&product=web';}
+function ctParseTrendbars(bars){
+  return (bars||[]).map(b=>{
+    const low=(+b.low)/100000;
+    return {t:(+b.utcTimestampInMinutes)*60,
+      o:low+(+(b.deltaOpen||0))/100000,
+      h:low+(+(b.deltaHigh||0))/100000,
+      l:low,
+      c:low+(+(b.deltaClose||0))/100000,
+      v:+(b.volume||0)};})
+  .filter(c=>isFinite(c.t)&&isFinite(c.c)&&c.c>0).sort((a,b)=>a.t-b.t);}
+function ctSave(){
+  const id=document.getElementById('ctClientId').value.trim();
+  const sec=document.getElementById('ctClientSecret').value.trim();
+  const red=document.getElementById('ctRedirect').value.trim();
+  const st=document.getElementById('ctStatus');
+  if(!id||!sec){st.innerHTML='<span class="red">Client ID aur Client Secret dono dalo.</span>';return;}
+  secSet('ctrader_client_id',id);secSet('ctrader_client_secret',sec);
+  if(red)secSet('ctrader_redirect',red);
+  document.getElementById('ctClientId').value='';document.getElementById('ctClientSecret').value='';
+  st.innerHTML='<span class="green"><b>Save ho gaya secure storage me.</b></span> Ab "cTrader Connect Karo" dabao aur cTrader page par read-only Allow karo.';}
+function ctClear(){
+  ['ctrader_client_id','ctrader_client_secret','ctrader_redirect','ctrader_access_token','ctrader_refresh_token']
+    .forEach(k=>secClear(k));
+  localStorage.removeItem('ctAccountId');localStorage.removeItem('ctSymbolId');
+  Object.keys(feedCache).filter(k=>k.startsWith('ctrader|')).forEach(k=>delete feedCache[k]);
+  document.getElementById('ctStatus').textContent='cTrader credentials delete ho gaye. Exness feed waisi hi chalti rahegi.';}
+function ctConnect(){
+  const id=secGet('ctrader_client_id'),st=document.getElementById('ctStatus');
+  if(!id){st.innerHTML='<span class="red">Pehle Client ID/Secret dal kar Save dabao.</span>';return;}
+  const url=ctAuthUrl(id,ctRedirectUri());
+  st.textContent='cTrader page khul raha hai — login karke read-only (accounts) Allow karo, wapas yahan aaoge to feed khud lag jayegi.';
+  if(window.AndroidBridge&&AndroidBridge.openUrl)AndroidBridge.openUrl(url);
+  else window.location.href=url;}
+async function ctTokenExchange(params){
+  const url='https://openapi.ctrader.com/apps/token?'+params;
+  let txt='';
+  try{txt=await bridgeFetch(url,20000);}catch(e){}
+  if(!txt)txt=await fetchTextTimeout(url,20000);
+  const j=JSON.parse(txt);
+  if(!j.accessToken)throw new Error(j.errorCode||j.description||'token nahi mila');
+  secSet('ctrader_access_token',j.accessToken);
+  if(j.refreshToken)secSet('ctrader_refresh_token',j.refreshToken);
+  return j.accessToken;}
+async function ctExchangeCode(codeOverride){
+  const st=document.getElementById('ctStatus');
+  const code=(codeOverride||document.getElementById('ctCode').value||'').trim();
+  const id=secGet('ctrader_client_id'),sec=secGet('ctrader_client_secret');
+  if(!id||!sec){st.innerHTML='<span class="red">Pehle Client ID/Secret dal kar Save dabao.</span>';return false;}
+  if(!code){st.innerHTML='<span class="red">Authorization code paste karo (redirect wale address me ?code= ke baad wala hissa).</span>';return false;}
+  st.textContent='cTrader token le raha hun...';
+  try{
+    await ctTokenExchange('grant_type=authorization_code&code='+encodeURIComponent(code)
+      +'&redirect_uri='+encodeURIComponent(ctRedirectUri())
+      +'&client_id='+encodeURIComponent(id)+'&client_secret='+encodeURIComponent(sec));
+    document.getElementById('ctCode').value='';
+    ctStatusMsg='cTrader connected hai (read-only).';
+    st.innerHTML='<span class="green"><b>cTrader connect ho gaya (read-only).</b></span> Feed lag rahi hai — Exness primary hi rahegi, cTrader dekhni ho to feed button se select karo.';
+    curFeed='ctrader';renderFeedBtns();loadCandles(false);return true;
+  }catch(e){
+    st.innerHTML='<span class="red">Token nahi mila ('+esc(e.message||'error')+') — code 1 minute me expire ho jata hai, dobara Connect dabao. Redirect URI app settings wali se match honi chahiye.</span>';
+    return false;}}
+async function ctHandleAuthCode(){
+  // Redirect se wapas aane par ?code= aata hai (1 minute valid) — foran token lo
+  try{
+    const q=new URLSearchParams(window.location.search);const code=q.get('code');
+    if(!code)return;
+    history.replaceState(null,'',window.location.pathname);
+    await ctExchangeCode(code);
+  }catch(e){}}
+function ctWsSession(requests){
+  // requests: [{payloadType,payload,expect}] sequential, ek hi connection par
+  return new Promise((resolve,reject)=>{
+    const ws=new WebSocket('wss://demo.ctraderapi.com:5036');
+    const results=[];let i=0,done=false;
+    const finish=(err)=>{if(done)return;done=true;try{ws.close();}catch(e){}err?reject(err):resolve(results);};
+    const timer=setTimeout(()=>finish(new Error('cTrader timeout')),25000);
+    const hb=setInterval(()=>{try{ws.send(JSON.stringify({clientMsgId:'hb',payloadType:51,payload:{}}));}catch(e){}},10000);
+    const sendNext=()=>{
+      if(i>=requests.length){clearTimeout(timer);clearInterval(hb);finish(null);return;}
+      const r=requests[i];
+      ws.send(JSON.stringify({clientMsgId:'m'+i,payloadType:r.payloadType,payload:r.payload}));};
+    ws.onopen=sendNext;
+    ws.onerror=()=>{clearTimeout(timer);clearInterval(hb);finish(new Error('cTrader connection fail'));};
+    ws.onmessage=(ev)=>{
+      let m;try{m=JSON.parse(ev.data);}catch(e){return;}
+      if(m.payloadType===51)return; // heartbeat
+      const r=requests[i];if(!r)return;
+      if(m.payloadType===2142){clearTimeout(timer);clearInterval(hb);
+        const d=(m.payload&&(m.payload.description||m.payload.errorCode))||'cTrader error';
+        finish(new Error(d));return;}
+      if(m.payloadType===r.expect){results.push(m.payload||{});i++;sendNext();}};});}
+async function fetchCTrader(tf){
+  const id=secGet('ctrader_client_id'),sec=secGet('ctrader_client_secret');
+  let tok=secGet('ctrader_access_token');
+  if(!id||!sec){ctStatusMsg='Client ID/Secret save nahi — neeche cTrader card me dal kar Save + Connect karo.';throw new Error('nocred');}
+  if(!tok){ctStatusMsg='cTrader connect nahi hua — card me "cTrader Connect Karo" dabao.';throw new Error('notoken');}
+  const period=CT_PERIOD[tf==='H2'?'H1':tf]||9;
+  const run=async(accessToken)=>{
+    const head=[
+      {payloadType:2100,payload:{clientId:id,clientSecret:sec},expect:2101},
+      {payloadType:2149,payload:{accessToken:accessToken},expect:2150}];
+    const r1=await ctWsSession(head);
+    const accts=(r1[1]&&r1[1].ctidTraderAccount)||[];
+    if(!accts.length)throw new Error('koi cTrader account token se nahi mila');
+    const acct=accts.find(a=>a.isLive===false)||accts[0];
+    const acctId=acct.ctidTraderAccountId;
+    const r2=await ctWsSession([
+      {payloadType:2100,payload:{clientId:id,clientSecret:sec},expect:2101},
+      {payloadType:2102,payload:{ctidTraderAccountId:acctId,accessToken:accessToken},expect:2103},
+      {payloadType:2114,payload:{ctidTraderAccountId:acctId},expect:2115}]);
+    const syms=(r2[2]&&r2[2].symbol)||[];
+    const sym=syms.find(s=>/^XAUUSD$/i.test(s.symbolName||''))
+      ||syms.find(s=>/XAU|GOLD/i.test(s.symbolName||''));
+    if(!sym)throw new Error('XAUUSD symbol account me nahi mila');
+    const to=Date.now(),from=to-(tf==='W1'?400:tf==='D1'?400:60)*24*3600*1000;
+    const r3=await ctWsSession([
+      {payloadType:2100,payload:{clientId:id,clientSecret:sec},expect:2101},
+      {payloadType:2102,payload:{ctidTraderAccountId:acctId,accessToken:accessToken},expect:2103},
+      {payloadType:2137,payload:{ctidTraderAccountId:acctId,symbolId:sym.symbolId,period:period,
+        fromTimestamp:from,toTimestamp:to,count:500},expect:2138}]);
+    return ctParseTrendbars(r3[2]&&r3[2].trendbar);};
+  let cs;
+  try{cs=await run(tok);}
+  catch(e){
+    // Token expire (30 din) ho to refresh se naya lo, ek dafa
+    const ref=secGet('ctrader_refresh_token');
+    if(ref&&/token|auth|expired/i.test(e.message||'')){
+      tok=await ctTokenExchange('grant_type=refresh_token&refresh_token='+encodeURIComponent(ref)
+        +'&client_id='+encodeURIComponent(id)+'&client_secret='+encodeURIComponent(sec));
+      cs=await run(tok);
+    }else{ctStatusMsg=e.message||'cTrader error';throw e;}}
+  if(tf==='H2'){ // H1 candles aggregate karke H2
+    const out=[];let cur=null;
+    for(const c of cs){const b=Math.floor(c.t/7200)*7200;
+      if(!cur||cur.t!==b){cur={t:b,o:c.o,h:c.h,l:c.l,c:c.c,v:c.v||0};out.push(cur);}
+      else{cur.h=Math.max(cur.h,c.h);cur.l=Math.min(cur.l,c.l);cur.c=c.c;cur.v+=c.v||0;}}
+    cs=out;}
+  if(!cs.length){ctStatusMsg='cTrader se candles khaali aayi hain.';throw new Error('empty');}
+  ctStatusMsg='cTrader connected hai (read-only), last update '
+    +new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Karachi'})+' PKT.';
+  return cs;}
+
 function oandaSave(){let t=document.getElementById('oaToken').value.trim();let st=document.getElementById('oaStatus');
 if(!t){st.textContent='OANDA token enter karo.';return;}
 secSet('oanda_token',t);localStorage.removeItem('oaToken');document.getElementById('oaToken').value='';
@@ -1503,7 +1672,9 @@ if(secGet('twelvedata_key'))document.getElementById('tdSaveInfo').innerHTML='<b 
 let oldTok=localStorage.getItem('oaToken');
 if(oldTok&&!secGet('oanda_token')){secSet('oanda_token',oldTok);localStorage.removeItem('oaToken');}
 if(secGet('oanda_token'))document.getElementById('oaStatus').innerHTML='<span class="green">OANDA token save hai, auto-use on hai.</span>';
-renderFeedBtns();}
+if(secGet('ctrader_access_token'))document.getElementById('ctStatus').innerHTML='<span class="green">cTrader connected hai (read-only), auto-use on hai.</span> Feed button se cTrader select karo; Exness primary hi hai.';
+else if(secGet('ctrader_client_id'))document.getElementById('ctStatus').innerHTML='Client ID/Secret save hain — ab "cTrader Connect Karo" dabao.';
+renderFeedBtns();ctHandleAuthCode();}
 async function fxcmLogin(auto){
 let u=document.getElementById('fxUser').value.trim(),p=document.getElementById('fxPass').value;
 let st=document.getElementById('fxStatus');
