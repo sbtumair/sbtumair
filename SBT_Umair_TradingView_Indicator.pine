@@ -1,0 +1,1605 @@
+//@version=6
+// ============================================================================
+// SBT Umair — TradingView Indicator (Pine Script v6)
+// ----------------------------------------------------------------------------
+// Rules source: SBT Lectures 1-33 registry (MODELS.md) + SBT Umair
+// app/website engine (engine.js). Kuch invent nahi kiya gaya. Jahan teacher
+// ne number nahi bataya (doji threshold, SL buffer), wo input hai aur
+// ASSUMPTION likha hai — engine.js wali hi assumption rakhi hai.
+// User-facing naam sirf "SBT" hai (Umair ki hidayat, 15 Dec 2026).
+//
+// KYA MARK HOTA HAI:
+//  - 1-2-3 structure (Lecture 3), internal directional 1(i)-2(i)-3(i) (L5/24)
+//  - BoS ek candle close (L4), MSS do candle close (L4), MSS five waves (L5)
+//  - Five waves 1(a)-2(b)-3(c)-4(d)-5(e), ABC invalidation (L5/6/12)
+//  - Hidden structure: mother range ke andar proper five waves (L6)
+//  - Mitigation Block wick-only (L7), Area of 2 (L8 Model 1 marking)
+//  - MSS zones: Breaker / QML / Double Top-Bottom (L4), trade L28 as-is
+//  - PD arrays: FVG (L9), Order Block SCOB/MCOB (L10), Supply/Demand (L7)
+//  - Inducement IDM A / IDM B (L17), sequencing pehli IDM sweep lazmi (L26)
+//  - Models 1,2,3,4,5 (L8/9/11), 7A,7B,8A,8B,9,10 (L17), Model 6 guidance (L11)
+//  - Lecture 16 ki 5 conditions (dashboard table me CLEAR / LAGI HAI)
+//  - Entry agli candle opening, pending order nahi; TP1 = area of 3;
+//    fib 141-161 safe, 200 extended (L19); fib retracement 23/38/50/61.8 (L20)
+//  - SL nearest PD array ke paar (L25), RR kam az kam 1:2 warna REJECT (L8/25)
+//  - Failure of Swing (L24), Advance New Method guidance (L28)
+//
+// Pine ki limits guide file me wazeh likhi hain. Ye indicator sirf usi
+// timeframe par marking karega jis par chart hai; H1 primary hai (L13).
+// Profit ki guarantee nahi — faisla hamesha tumhara apna hai (L25/33).
+// ============================================================================
+indicator("SBT Umair — Structure + Models 1-10", shorttitle="SBT Umair", overlay=true, max_bars_back=1000, max_lines_count=500, max_labels_count=500, max_boxes_count=500)
+
+// ---------------- Inputs ----------------
+grpShow = "Marking on/off"
+showStruct   = input.bool(true,  "1-2-3 / 1(i)-2(i)-3(i) labels", group=grpShow)
+showBosMss   = input.bool(true,  "BoS / MSS lines + labels", group=grpShow)
+showZones    = input.bool(true,  "MB + Area of 2 zones", group=grpShow)
+showMssZones = input.bool(false,  "MSS zones (Breaker/QML/Double)", group=grpShow)
+showWaves    = input.bool(true,  "Five waves 1(a)-5(e) + Hidden structure", group=grpShow)
+showPd       = input.bool(false, "PD arrays saaray (default band — chart saaf)", group=grpShow)
+showIdm      = input.bool(true,  "Inducement IDM A/B zones", group=grpShow)
+showFib      = input.bool(false,  "Fib targets 141-161/200 + retracement", group=grpShow)
+showModels   = input.bool(true,  "Model entry labels (Entry/SL/TP/RR)", group=grpShow)
+showTable    = input.bool(true,  "Dashboard table (chota, saaf)", group=grpShow)
+showOppZone  = input.bool(true,  "Opposite side Supply/Demand (sirf qareebi ek)", group=grpShow)
+
+grpSet = "Settings"
+maxPdZones  = input.int(6, "Chart par max PD zones", minval=4, maxval=80, group=grpSet)
+dojiPct     = input.float(10.0, "ASSUMPTION: doji body % (teacher ne number nahi bataya)", minval=1.0, maxval=40.0, step=1.0, group=grpSet) / 100.0
+slBufferPct = input.float(0.02, "ASSUMPTION: SL buffer % (teacher ne number nahi bataya)", minval=0.0, maxval=1.0, step=0.01, group=grpSet) / 100.0
+minRR       = input.float(2.0, "Minimum RR (Lecture 8/25: 1:2 lazmi)", minval=1.0, maxval=5.0, step=0.1, group=grpSet)
+useHtf      = input.bool(true, "Model 6 / HTF caution (Daily+Weekly OB check)", group=grpSet)
+zoneNearPct = input.float(3.0, "Zone chart par sirf price ke itne % ke andar (scale safe, door zone dashboard me)", minval=1.0, maxval=10.0, step=0.5, group=grpSet)
+
+grpCol = "Colors"
+colBull = input.color(color.new(#26a69a, 0), "Bullish", group=grpCol)
+colBear = input.color(color.new(#ef5350, 0), "Bearish", group=grpCol)
+colMb   = input.color(color.new(#ff9800, 78), "Mitigation Block", group=grpCol)
+colZ2   = input.color(color.new(#2196f3, 82), "Area of 2", group=grpCol)
+colWave = input.color(color.new(#ab47bc, 0), "Five waves / Hidden", group=grpCol)
+
+// ---------------- Types ----------------
+type Zone
+    string kind
+    string label
+    float top
+    float bottom
+    int fromBar
+    int formedBar
+    int dir
+    bool mitigated
+    bool leftZone
+    box bx
+    label lb
+
+// State object: Pine v6 me function global var modify nahi kar sakta
+// (CE10088), lekin UDT object ke fields modify kar sakta hai. Is liye
+// f_onBos / f_entryLabel jo state badalte hain wo is object me hai.
+type State
+    float mbTop
+    float mbBot
+    float z2Top
+    float z2Bot
+    box mbBox
+    label mbLabel
+    box z2Box
+    label z2Label
+    bool condAt2
+    bool condAtMb
+    bool cond1
+    bool cond2
+    bool cond3At2
+    bool cond3AtMb
+    bool cond4
+    string reasonsAt2
+    string reasonsAtMb
+    bool hasM1
+    bool hasM4
+    bool hasM2
+    bool hasM3
+    bool hasM5
+    bool hasM7A
+    bool hasM7B
+    bool hasM8A
+    bool hasM8B
+    bool hasM9
+    bool hasM10
+    float nextPdTop
+    float nextPdBot
+    string nextPdLabel
+    float idmATop
+    float idmABot
+    int idmABar
+    bool idmASwept
+    float idmBTop
+    float idmBBot
+    int idmBBar
+    string idmBLabelText
+    bool idmBSwept
+    float idm8bTop
+    float idm8bBot
+    int idm8bBar
+    bool idm8bSwept
+    bool mbLeft
+    bool z2Left
+    bool mbTested
+    bool z2Tested
+    bool mbReclaimWatch
+    bool target3Reached
+    bool origTestDone
+    int origTestBar
+    string modelStatus
+    string lastEntryText
+    label entryLabel
+
+// ---------------- Helpers ----------------
+f_bull(o, c) => c > o
+f_bear(o, c) => c < o
+f_isDoji(o, h, l, c) => (h - l) > 0 and math.abs(c - o) <= (h - l) * dojiPct
+f_ext(h, l, s) => s == 1 ? h : l
+f_oppExt(h, l, s) => s == 1 ? l : h
+f_beyond(a, b, s) => s == 1 ? a > b : a < b
+f_overlaps(aTop, aBot, bTop, bBot) => aBot <= bTop and bBot <= aTop
+f_fmt(x) => na(x) ? "—" : str.tostring(x, format.mintick)
+
+// Drawing hygiene (18 Dec video fix): koi drawing chart scale na bigaare.
+// Zone sirf tab chart par bane jab price ke qareeb ho aur height mehdood ho;
+// door wala zone dashboard me likha aayega, box nahi bane ga. Box ki left
+// hadd bhi mehdood hai taake purana zone poori screen na ghare, right sirf +3.
+f_nearPrice(price) => not na(price) and math.abs(price - close) <= math.abs(close) * zoneNearPct / 100.0
+f_zoneDrawOk(top, bot) => not na(top) and not na(bot) and top >= bot and (top - bot) <= math.abs(close) * 0.02 and bot <= close * (1 + zoneNearPct / 100.0) and top >= close * (1 - zoneNearPct / 100.0)
+f_boxLeft(fromBar) => math.max(nz(fromBar, bar_index), bar_index - 100)
+
+// Lecture 3 retracement criteria: Two Candle / Engulfing Bar / Inside Bar.
+// s = trend direction jis ke against retracement check ho rahi hai.
+// Wick count nahi, body closing lazmi. Exact same close engulfing nahi (L6).
+f_retracement(s) =>
+    bool res = false
+    if bar_index >= 1
+        bool curAgainst = s == 1 ? close < open : close > open
+        bool prevAgainst = s == 1 ? close[1] < open[1] : close[1] > open[1]
+        bool prevWith = s == 1 ? close[1] > open[1] : close[1] < open[1]
+        float prevOpp = s == 1 ? low[1] : high[1]
+        // Two Candle: do lagatar against candles, doosri pehli ke extreme paar close
+        if curAgainst and prevAgainst and f_beyond(close, prevOpp, -s) and close != prevOpp
+            res := true
+        // Engulfing Bar
+        if curAgainst and prevWith and (s == 1 ? close < low[1] : close > high[1])
+            res := true
+        // Inside Bar: mother range ke andar candles ignore, paar close = retracement
+        if not res
+            for m = 2 to 12
+                if bar_index >= m
+                    bool allInside = true
+                    for k = 1 to m - 1
+                        if high[k] > high[m] or low[k] < low[m]
+                            allInside := false
+                    if allInside and (s == 1 ? close < low[m] : close > high[m])
+                        res := true
+    res
+
+// Doji edge (Lecture 18/26): MB ke ilawa har jagah doji wick-to-wick.
+f_dojiEdge(isDojiC, normal, wick) => isDojiC ? wick : normal
+
+f_zoneBox(z, bg, borderCol) =>
+    box b = na
+    label t = na
+    if f_zoneDrawOk(z.top, z.bottom)
+        b := box.new(f_boxLeft(z.fromBar), z.top, bar_index + 3, z.bottom, border_color=borderCol, bgcolor=bg, border_width=1)
+        t := label.new(bar_index + 3, z.dir == 1 ? z.bottom : z.top, z.label, style=label.style_label_left, color=color.new(borderCol, 15), textcolor=color.white, size=size.tiny)
+    [b, t]
+
+f_delZoneDraw(z) =>
+    if not na(z.bx)
+        box.delete(z.bx)
+        z.bx := na
+    if not na(z.lb)
+        label.delete(z.lb)
+        z.lb := na
+
+// ---------------- PD arrays (FVG L9 / OB L10 / Supply-Demand L7) ----------------
+var array<Zone> pdZones = array.new<Zone>()
+
+f_addPd(kind, labelText, top, bottom, fromBar, zDir) =>
+    Zone z = Zone.new(kind, labelText, math.max(top, bottom), math.min(top, bottom), fromBar, bar_index, zDir, false, false, na, na)
+    if showPd
+        color bg = zDir == 1 ? color.new(colBull, 88) : color.new(colBear, 88)
+        color bd = zDir == 1 ? colBull : colBear
+        if kind == "FVG"
+            bg := color.new(color.yellow, 90)
+            bd := color.new(color.yellow, 30)
+        [b, t] = f_zoneBox(z, bg, bd)
+        z.bx := b
+        z.lb := t
+    array.push(pdZones, z)
+    // Pine drawing limit: puranay zones hatao, sirf recent rakho
+    while array.size(pdZones) > maxPdZones * 3
+        Zone old = array.shift(pdZones)
+        f_delZoneDraw(old)
+    z
+
+f_detectPd() =>
+    // Bullish FVG: pehli candle high aur teesri candle low ke darmiyan gap,
+    // darmiyan wali candle lazmi bullish (Lecture 9)
+    if bar_index >= 2 and close[1] > open[1] and low > high[2]
+        f_addPd("FVG", "Bullish FVG", low, high[2], bar_index - 2, 1)
+        // Bullish OB: FVG se pehle lagataar bearish candles (Lecture 10)
+        int runStart = -1
+        float runLow = na
+        for j = 2 to 11
+            if bar_index >= j and close[j] < open[j]
+                runStart := bar_index - j
+                runLow := na(runLow) ? low[j] : math.min(runLow, low[j])
+            else
+                break
+        if runStart >= 0
+            int off = bar_index - runStart
+            float obTop = f_isDoji(open[off], high[off], low[off], close[off]) ? high[off] : open[off]
+            string obLabel = off == 2 ? "Bullish OB (SCOB)" : "Bullish OB (MCOB)"
+            f_addPd("OB", obLabel, obTop, runLow, runStart, 1)
+    // Bearish FVG + Bearish OB (opposite)
+    if bar_index >= 2 and close[1] < open[1] and high < low[2]
+        f_addPd("FVG", "Bearish FVG", low[2], high, bar_index - 2, -1)
+        int runStart = -1
+        float runHigh = na
+        for j = 2 to 11
+            if bar_index >= j and close[j] > open[j]
+                runStart := bar_index - j
+                runHigh := na(runHigh) ? high[j] : math.max(runHigh, high[j])
+            else
+                break
+        if runStart >= 0
+            int off = bar_index - runStart
+            float obBot = f_isDoji(open[off], high[off], low[off], close[off]) ? low[off] : open[off]
+            string obLabel = off == 2 ? "Bearish OB (SCOB)" : "Bearish OB (MCOB)"
+            f_addPd("OB", obLabel, runHigh, obBot, runStart, -1)
+    // Demand (Lecture 7): bullish candles bearish candle ke high ke upar
+    // close karen to opening se lowest wick tak demand zone.
+    if close > open
+        for j = 1 to 20
+            if bar_index >= j
+                if close[j] < open[j]
+                    bool seriesOk = true
+                    if j > 1
+                        for k = 1 to j - 1
+                            if not (close[k] > open[k]) or close[k] > high[j]
+                                seriesOk := false
+                    if seriesOk and close > high[j]
+                        float zBot = low
+                        for k = 0 to j
+                            zBot := math.min(zBot, low[k])
+                        float zTop = f_isDoji(open[j], high[j], low[j], close[j]) ? high[j] : open[j]
+                        f_addPd("DEMAND", "Demand", zTop, zBot, bar_index - j, 1)
+                    break
+                else if not (close[j] > open[j])
+                    break
+    // Supply (Lecture 7): opposite
+    if close < open
+        for j = 1 to 20
+            if bar_index >= j
+                if close[j] > open[j]
+                    bool seriesOk = true
+                    if j > 1
+                        for k = 1 to j - 1
+                            if not (close[k] < open[k]) or close[k] < low[j]
+                                seriesOk := false
+                    if seriesOk and close < low[j]
+                        float zTop = high
+                        for k = 0 to j
+                            zTop := math.max(zTop, high[k])
+                        float zBot = f_isDoji(open[j], high[j], low[j], close[j]) ? low[j] : open[j]
+                        f_addPd("SUPPLY", "Supply", zTop, zBot, bar_index - j, -1)
+                    break
+                else if not (close[j] < open[j])
+                    break
+
+// PD mitigation: zone banne ke baad price pehle zone se nikle, phir wapas
+// touch kare to mitigated/tested (engine.js wala hi usool).
+f_updatePdMitigation() =>
+    if array.size(pdZones) > 0
+        for i = 0 to array.size(pdZones) - 1
+            Zone z = array.get(pdZones, i)
+            if not na(z.bx) and not f_zoneDrawOk(z.top, z.bottom)
+                f_delZoneDraw(z)
+            if not na(z.bx)
+                box.set_right(z.bx, bar_index + 3)
+                box.set_left(z.bx, f_boxLeft(z.fromBar))
+                if not na(z.lb)
+                    label.set_x(z.lb, bar_index + 3)
+            if not z.mitigated and bar_index > z.formedBar
+                // if/else ki jagah do alag if: Pine v6 me if/else branches
+                // ki return type match na ho to CE10235 error aata hai
+                bool wasLeft = z.leftZone
+                if not wasLeft
+                    if z.dir == 1 and close > z.top
+                        z.leftZone := true
+                    if z.dir == -1 and close < z.bottom
+                        z.leftZone := true
+                if wasLeft
+                    if z.dir == 1 and low <= z.top
+                        z.mitigated := true
+                    if z.dir == -1 and high >= z.bottom
+                        z.mitigated := true
+                    if z.mitigated and not na(z.bx)
+                        box.set_bgcolor(z.bx, color.new(color.gray, 92))
+                        box.set_border_color(z.bx, color.new(color.gray, 50))
+
+// ---------------- Model 6 HTF OB (Lecture 11: Weekly/Daily unmitigated OB) --
+// HTF par sab se recent OB aur us ki mitigation. Pine me poori HTF structure
+// state machine nahi chal sakti, is liye ye sirf OB level + guidance hai.
+f_htfOb() =>
+    var float obTop = na
+    var float obBot = na
+    var int obDir = 0
+    var bool obMit = true
+    var bool obLeft = false
+    if bar_index >= 2 and close[1] > open[1] and low > high[2] and close[2] < open[2]
+        obTop := f_isDoji(open[2], high[2], low[2], close[2]) ? high[2] : open[2]
+        obBot := low[2]
+        obDir := 1
+        obMit := false
+        obLeft := false
+    if bar_index >= 2 and close[1] < open[1] and high < low[2] and close[2] > open[2]
+        obBot := f_isDoji(open[2], high[2], low[2], close[2]) ? low[2] : open[2]
+        obTop := high[2]
+        obDir := -1
+        obMit := false
+        obLeft := false
+    if not obMit and obDir != 0
+        if not obLeft
+            if obDir == 1 and close > obTop
+                obLeft := true
+            if obDir == -1 and close < obBot
+                obLeft := true
+        else
+            if obDir == 1 and low <= obTop
+                obMit := true
+            if obDir == -1 and high >= obBot
+                obMit := true
+    [obTop, obBot, obDir, obMit]
+
+// Ternary tuple return nahi kar sakta (CE10163), is liye request.security
+// hamesha chalti hai; useHtf off ho to ye values aage use hi nahi hotin
+[dObTop, dObBot, dObDir, dObMit] = request.security(syminfo.tickerid, "D", f_htfOb(), lookahead=barmerge.lookahead_off)
+[wObTop, wObBot, wObDir, wObMit] = request.security(syminfo.tickerid, "W", f_htfOb(), lookahead=barmerge.lookahead_off)
+
+// ---------------- Structure state (engine.js trackStructure port) ----------
+// phase: 0 impulse, 1 corr1, 2 awaitBos, 3 impulse2, 4 corr2
+var int dir = 1
+var int phase = 0
+var float p1 = na
+var int p1Bar = na
+var float p2 = na
+var int p2Bar = na
+var float p3 = na
+var int p3Bar = na
+var float prevP1 = na
+var float prevP2 = na
+var int bosBar = na
+var int legStartBar = 0
+var int bosSinceMss = 0
+var float extPrice = na
+var int extBar = 0
+var float oppPrice = na
+var int oppBar = 0
+var int closesBeyondP2 = 0
+var int closesBeyondB = 0
+var bool abcInvalidated = false
+// Leg trackers (MB / Area of 2 / MSS zones marking ke liye)
+var float legHiBullClose = na
+var float legLoBearClose = na
+var float mbClose = na
+var float segLoBearClose = na
+var float segLoBearOpen = na
+var float segLoBearHigh = na
+var float segLoAfter = na
+var float segHiBullClose = na
+var float segHiBullOpen = na
+var float segHiBullLow = na
+var float segHiAfter = na
+var float seg2HiBullClose = na
+var float seg2HiBullOpen = na
+var float seg2HiBullLow = na
+var float seg2LoBearClose = na
+var float seg2LoBearOpen = na
+var float seg2LoBearHigh = na
+// Five waves (corr2 anti-directional ABCDE, Lecture 5)
+var array<float> wavePrices = array.new<float>()
+var array<int> waveBars = array.new<int>()
+var int waveDir = -1
+var float waveExtPrice = na
+var int waveExtBar = 0
+var bool fiveComplete = false
+// Current zones
+// Upar wali saari state ek object me (CE10088 fix)
+var State st = State.new(na, na, na, na, na, na, na, na, false, false, false, false, false, false, false, "", "", false, false, false, false, false, false, false, false, false, false, false, na, na, "", na, na, na, false, na, na, na, "", false, na, na, na, false, false, false, false, false, false, false, false, na, "Abhi BoS nahi — structure ban raha hai", "", na)
+var array<Zone> mssZones = array.new<Zone>()
+var int lastMssBar = na
+var int lastMssDir = 0
+// Conditions + model applicability (BoS par calculate hote hain)
+// Inducement
+var int idmASweepBar = na
+var box idmABox = na
+var label idmALabel = na
+var box idmBBox = na
+var float idmADrawTop = na
+var float idmADrawBot = na
+var int entryLabelBar = na
+var label idmBLabel = na
+// Zone test state
+var int mbReclaimBar = na
+// Pending entry (testing candle close -> agli candle opening entry)
+var string pendingModels = ""
+var int pendingBar = na
+var float pendingZoneFar = na
+// Hidden structure (Lecture 6)
+var bool hidActive = false
+var int hidMotherBar = na
+var float hidTop = na
+var float hidBot = na
+var int hidDir = 0
+var array<float> hidPrices = array.new<float>()
+var array<int> hidBars = array.new<int>()
+var int hidWaveDir = 0
+var float hidExtPrice = na
+var int hidExtBar = 0
+var array<label> hidLabels = array.new<label>()
+var string hidStatus = "Hidden structure nahi bani"
+// Fib drawings
+var array<line> fibLines = array.new<line>()
+var array<label> fibLabels = array.new<label>()
+var float fib141 = na
+var float fib161 = na
+var float fib200 = na
+var bool overextended = false
+// Failure of swing (Lecture 24)
+var bool fosAttempt = false
+var string fosStatus = ""
+
+f_internal() => bosSinceMss >= 2 and not na(p1) and not na(p2)
+f_degSuffix() => f_internal() ? "(i)" : ""
+
+var array<label> latestLabels = array.new<label>()
+var array<line> latestLines = array.new<line>()
+var array<label> waveLabels = array.new<label>()
+
+// Sirf latest structure: naya structure aate hi purani marking delete
+f_clearLatest() =>
+    if array.size(latestLabels) > 0
+        for i = 0 to array.size(latestLabels) - 1
+            label.delete(array.get(latestLabels, i))
+        array.clear(latestLabels)
+    if array.size(latestLines) > 0
+        for i = 0 to array.size(latestLines) - 1
+            line.delete(array.get(latestLines, i))
+        array.clear(latestLines)
+    if array.size(waveLabels) > 0
+        for i = 0 to array.size(waveLabels) - 1
+            label.delete(array.get(waveLabels, i))
+        array.clear(waveLabels)
+
+f_drawPoint(barIdx, price, txt, isUp, col) =>
+    if showStruct and f_nearPrice(price)
+        array.push(latestLabels, label.new(barIdx, price, txt, style=isUp ? label.style_label_up : label.style_label_down, color=color.new(col, 10), textcolor=color.white, size=size.small))
+
+f_drawBosMss(fromBar, price, txt, isBos, d) =>
+    if showBosMss and f_nearPrice(price)
+        color c = isBos ? (d == 1 ? colBull : colBear) : color.new(#ffeb3b, 0)
+        array.push(latestLines, line.new(f_boxLeft(fromBar), price, bar_index, price, color=c, style=isBos ? line.style_solid : line.style_dashed, width=2))
+        array.push(latestLabels, label.new(bar_index, price, txt, style=d == 1 ? label.style_label_down : label.style_label_up, color=color.new(c, 10), textcolor=isBos ? color.white : color.black, size=size.small))
+
+f_clearFib() =>
+    if array.size(fibLines) > 0
+        for i = 0 to array.size(fibLines) - 1
+            line.delete(array.get(fibLines, i))
+        array.clear(fibLines)
+    if array.size(fibLabels) > 0
+        for i = 0 to array.size(fibLabels) - 1
+            label.delete(array.get(fibLabels, i))
+        array.clear(fibLabels)
+
+f_drawFibLine(price, txt, col) =>
+    if showFib and f_nearPrice(price)
+        line ln = line.new(math.max(0, bar_index - 30), price, bar_index + 3, price, color=color.new(col, 35), style=line.style_dotted, width=1)
+        array.push(fibLines, ln)
+        label lb = label.new(bar_index + 3, price, txt + " " + f_fmt(price), style=label.style_label_left, color=color.new(col, 20), textcolor=color.white, size=size.tiny)
+        array.push(fibLabels, lb)
+
+// PD array overlap check current structure ke liye
+f_pdAt(top, bot, needKind, formedBeforeBos) =>
+    bool found = false
+    bool mitBefore = false
+    string foundLabel = ""
+    if array.size(pdZones) > 0 and not na(top)
+        for i = 0 to array.size(pdZones) - 1
+            Zone z = array.get(pdZones, i)
+            bool kindOk = needKind == "" or z.kind == needKind
+            bool timeOk = not formedBeforeBos or z.formedBar <= bosBar
+            if z.dir == dir and kindOk and timeOk and z.formedBar >= legStartBar and f_overlaps(z.top, z.bottom, top, bot)
+                found := true
+                foundLabel := z.label
+                if z.mitigated
+                    mitBefore := true
+    [found, mitBefore, foundLabel]
+
+// BoS ke baad MB + Area of 2 + conditions + models calculate karo
+f_onBos() =>
+    // Mitigation Block wick-only (Lecture 7): highest bullish close se
+    // highest wick tak (buy), lowest bearish close se lowest wick (sell).
+    // Body shamil NAHI. MB par doji ho to bhi closing hi lenge (Lecture 18).
+    if dir == 1 and not na(mbClose)
+        st.mbTop := p1
+        st.mbBot := math.min(mbClose, p1)
+    if dir == -1 and not na(mbClose)
+        st.mbBot := p1
+        st.mbTop := math.max(mbClose, p1)
+    // Area of 2 (Lecture 8 Model 1): lowest bearish close ki opening se
+    // lowest wick tak, doji ho to wick-to-wick. Sweep wick protected level
+    // se paar zone nahi barhayegi.
+    if dir == 1 and not na(segLoBearClose)
+        st.z2Top := segLoBearOpen
+        st.z2Bot := math.max(nz(segLoAfter, p2), p2)
+    if dir == -1 and not na(segHiBullClose)
+        st.z2Bot := segHiBullOpen
+        st.z2Top := math.min(nz(segHiAfter, p2), p2)
+    // Draw zones
+    if not na(st.mbBox)
+        box.delete(st.mbBox)
+        st.mbBox := na
+    if not na(st.mbLabel)
+        label.delete(st.mbLabel)
+        st.mbLabel := na
+    if not na(st.z2Box)
+        box.delete(st.z2Box)
+        st.z2Box := na
+    if not na(st.z2Label)
+        label.delete(st.z2Label)
+        st.z2Label := na
+    if showZones and f_zoneDrawOk(st.mbTop, st.mbBot)
+        st.mbBox := box.new(f_boxLeft(p1Bar), st.mbTop, bar_index + 3, st.mbBot, border_color=color.new(#ff9800, 0), bgcolor=colMb, border_width=1)
+        st.mbLabel := label.new(bar_index + 3, dir == 1 ? st.mbBot : st.mbTop, "MB (1) " + f_fmt(st.mbBot) + "–" + f_fmt(st.mbTop), style=label.style_label_left, color=color.new(#ff9800, 10), textcolor=color.white, size=size.tiny)
+    if showZones and f_zoneDrawOk(st.z2Top, st.z2Bot)
+        st.z2Box := box.new(f_boxLeft(p2Bar), st.z2Top, bar_index + 3, st.z2Bot, border_color=color.new(#2196f3, 0), bgcolor=colZ2, border_width=1)
+        string z2Name = dir == 1 ? "Area of 2 (Protected Low) " : "Area of 2 (Protected High) "
+        st.z2Label := label.new(bar_index + 3, dir == 1 ? st.z2Bot : st.z2Top, z2Name + f_fmt(st.z2Bot) + "–" + f_fmt(st.z2Top), style=label.style_label_left, color=color.new(#2196f3, 10), textcolor=color.white, size=size.tiny)
+    // ---- Lecture 16 conditions (per level) ----
+    [pd2Found, pd2Mit, pd2Label] = f_pdAt(st.z2Top, st.z2Bot, "", true)
+    [pdMbFound, pdMbMit, pdMbLabel] = f_pdAt(st.mbTop, st.mbBot, "", true)
+    st.cond1 := pd2Mit or pdMbMit
+    st.cond2 := not na(p2) and ((not na(prevP1) and math.abs(p2 - prevP1) <= math.abs(p2) * 0.0015) or (not na(prevP2) and math.abs(p2 - prevP2) <= math.abs(p2) * 0.0015))
+    st.cond3At2 := not pd2Found
+    st.cond3AtMb := not pdMbFound
+    st.cond4 := false
+    st.target3Reached := false
+    st.condAt2 := pd2Mit or st.cond2 or st.cond3At2
+    st.condAtMb := pdMbMit or st.cond3AtMb
+    st.reasonsAt2 := ""
+    if pd2Mit
+        st.reasonsAt2 += "C1 PD mitigated; "
+    if st.cond2
+        st.reasonsAt2 += "C2 bi-structural; "
+    if st.cond3At2
+        st.reasonsAt2 += "C3 no PD array; "
+    st.reasonsAtMb := ""
+    if pdMbMit
+        st.reasonsAtMb += "C1 PD mitigated; "
+    if st.cond3AtMb
+        st.reasonsAtMb += "C3 no PD array; "
+    // ---- Models applicability ----
+    st.hasM1 := not na(st.z2Top)
+    [ob2Found, ob2Mit, ob2Label] = f_pdAt(st.z2Top, st.z2Bot, "OB", true)
+    st.hasM4 := ob2Found and not na(st.z2Top)
+    // Model 2: BoS se pehle opposite candle MB se overlap (body; doji wick)
+    st.hasM2 := false
+    if not na(st.mbTop)
+        int scanFrom = math.max(0, math.min(legStartBar, bar_index - 200))
+        for b = scanFrom to bar_index - 1
+            int off = bar_index - b
+            bool opposite = dir == 1 ? close[off] < open[off] : close[off] > open[off]
+            if opposite
+                float bodyTop = math.max(open[off], close[off])
+                float bodyBot = math.min(open[off], close[off])
+                bool bodyOverlap = f_overlaps(bodyTop, bodyBot, st.mbTop, st.mbBot)
+                bool wickTouch = f_overlaps(high[off], low[off], st.mbTop, st.mbBot)
+                if bodyOverlap or (f_isDoji(open[off], high[off], low[off], close[off]) and wickTouch)
+                    st.hasM2 := true
+    [fvgMbFound, fvgMbMit, fvgMbLabel] = f_pdAt(st.mbTop, st.mbBot, "FVG", true)
+    st.hasM3 := fvgMbFound
+    [obMbFound, obMbMit, obMbLabel] = f_pdAt(st.mbTop, st.mbBot, "OB", true)
+    st.hasM5 := obMbFound
+    // IDM B (7B): BoS se pehle independent SnD/OB, MB se touch nahi, FVG nahi
+    st.idmBTop := na
+    st.idmBBot := na
+    st.idmBBar := na
+    st.idmBSwept := false
+    st.idm8bTop := na
+    st.idm8bBot := na
+    st.idm8bBar := na
+    st.idm8bSwept := false
+    if array.size(pdZones) > 0 and not na(st.mbTop)
+        for i = 0 to array.size(pdZones) - 1
+            Zone z = array.get(pdZones, i)
+            bool beyondMb = dir == 1 ? z.top < st.mbBot : z.bottom > st.mbTop
+            if z.dir == dir and z.fromBar < bosBar and z.fromBar >= legStartBar and beyondMb and not f_overlaps(z.top, z.bottom, st.mbTop, st.mbBot)
+                // 8B me FVG/SnD/OB teeno (Lecture 17), 7B me FVG nahi
+                st.idm8bTop := z.top
+                st.idm8bBot := z.bottom
+                st.idm8bBar := z.fromBar
+                if z.kind != "FVG" and (na(st.z2Top) or not f_overlaps(z.top, z.bottom, st.z2Top, st.z2Bot))
+                    st.idmBTop := z.top
+                    st.idmBBot := z.bottom
+                    st.idmBBar := z.fromBar
+                    st.idmBLabelText := z.label
+    st.hasM7B := not na(st.idmBTop)
+    st.hasM8B := not na(st.idm8bTop)
+    st.hasM7A := false
+    st.hasM8A := false
+    st.idmATop := na
+    st.idmABot := na
+    st.idmABar := na
+    st.idmASwept := false
+    // Turtle Soup next unmitigated PD array level ke paar (L17/18)
+    st.nextPdTop := na
+    st.nextPdBot := na
+    st.nextPdLabel := ""
+    float bestDist = na
+    if array.size(pdZones) > 0 and not na(st.z2Top)
+        for i = 0 to array.size(pdZones) - 1
+            Zone z = array.get(pdZones, i)
+            bool beyondZone = dir == 1 ? z.top < st.z2Bot : z.bottom > st.z2Top
+            if z.dir == dir and not z.mitigated and beyondZone
+                float dist = math.abs((dir == 1 ? z.top : z.bottom) - (dir == 1 ? st.z2Bot : st.z2Top))
+                if na(bestDist) or dist < bestDist
+                    bestDist := dist
+                    st.nextPdTop := z.top
+                    st.nextPdBot := z.bottom
+                    st.nextPdLabel := z.label
+    st.hasM9 := not na(st.z2Top)
+    st.hasM10 := not na(st.mbTop)
+    st.mbLeft := false
+    st.z2Left := false
+    st.mbTested := false
+    st.z2Tested := false
+    st.mbReclaimWatch := false
+    st.origTestDone := false
+    st.origTestBar := na
+    st.modelStatus := "BoS ho gaya — zone test ka wait hai"
+
+f_slFor(entry, zoneFar) =>
+    float sl = na
+    float best = na
+    if array.size(pdZones) > 0
+        for i = 0 to array.size(pdZones) - 1
+            Zone z = array.get(pdZones, i)
+            bool beyondArr = z.dir == dir and (dir == 1 ? z.bottom < zoneFar and z.bottom < entry : z.top > zoneFar and z.top > entry)
+            if beyondArr
+                float cand = dir == 1 ? z.bottom : z.top
+                if na(best) or (dir == 1 ? cand > best : cand < best)
+                    best := cand
+    if not na(best)
+        sl := dir == 1 ? best - math.abs(entry) * slBufferPct : best + math.abs(entry) * slBufferPct
+    sl
+
+// Entry label: agli candle opening entry, TP1 area of 3, fib, SL, RR check
+f_entryLabel(models) =>
+    float entry = open
+    float zoneFar = nz(pendingZoneFar, entry)
+    float sl = f_slFor(entry, zoneFar)
+    float tp1 = na
+    bool tpEst = false
+    if not na(p3) and dir * (p3 - entry) > 0
+        tp1 := p3
+    else if not na(extPrice) and dir * (extPrice - entry) > 0
+        tp1 := extPrice
+        tpEst := true
+    float risk = not na(sl) ? math.abs(entry - sl) : na
+    float reward = not na(tp1) ? dir * (tp1 - entry) : na
+    float rr = not na(risk) and risk > 0 and not na(reward) and reward > 0 ? reward / risk : na
+    string verdict = na(rr) ? "RR check nahi ho saka" : rr >= minRR ? "RR PASS" : "REJECT — RR 1:" + str.tostring(rr, "#.00") + " (1:2 lazmi, L8/25)"
+    string txt = (dir == 1 ? "BUY " : "SELL ") + models + "\nEntry " + f_fmt(entry) + " (next candle open)\nSL " + (na(sl) ? "lower TF par dekho (L25/27)" : f_fmt(sl)) + "\nTP1 (3) " + f_fmt(tp1) + (tpEst ? " ESTIMATE" : "") + "\nFib 141 " + f_fmt(fib141) + " / 161 " + f_fmt(fib161) + " / 200 " + f_fmt(fib200) + "\n" + verdict
+    if not na(st.entryLabel)
+        label.delete(st.entryLabel)
+    if showModels
+        st.entryLabel := label.new(bar_index, dir == 1 ? low : high, "🟢 ACTIVE\n" + txt, style=dir == 1 ? label.style_label_up : label.style_label_down, color=color.new(dir == 1 ? colBull : colBear, 5), textcolor=color.white, size=size.small)
+    st.lastEntryText := txt
+    st.modelStatus := models + " ACTIVE — entry " + f_fmt(entry)
+    alert("SBT " + (dir == 1 ? "BUY " : "SELL ") + models + " entry " + f_fmt(entry) + " SL " + f_fmt(sl) + " TP1 " + f_fmt(tp1), alert.freq_once_per_bar)
+
+// ---------------- Pending entry (next candle open par label) ---------------
+if pendingModels != "" and not na(pendingBar) and bar_index > pendingBar
+    f_entryLabel(pendingModels)
+    entryLabelBar := bar_index
+    pendingModels := ""
+    pendingBar := na
+
+// Entry label sirf taaza setup ka: 50 candles se purana ho to hata do,
+// warna price door jaane par label neeche chipka scale bigaarta hai.
+if barstate.isconfirmed and not na(st.entryLabel) and not na(entryLabelBar) and bar_index - entryLabelBar > 50
+    label.delete(st.entryLabel)
+    st.entryLabel := na
+    entryLabelBar := na
+
+// ---------------- Main state machine (band candles par, engine jaisa) -----
+if barstate.isconfirmed
+    f_detectPd()
+    f_updatePdMitigation()
+    if bar_index == 0
+        dir := 1
+        extPrice := high
+        extBar := 0
+        oppPrice := low
+        oppBar := 0
+        legStartBar := 0
+    if bar_index == 20 and na(p1) and phase == 0
+        dir := close >= close[20] ? 1 : -1
+        extPrice := dir == 1 ? high : low
+        extBar := bar_index
+        waveDir := -dir
+    int s = dir
+    bool bullC = close > open
+    bool bearC = close < open
+    // Leg trackers
+    if bullC
+        legHiBullClose := na(legHiBullClose) ? close : math.max(legHiBullClose, close)
+    if bearC
+        legLoBearClose := na(legLoBearClose) ? close : math.min(legLoBearClose, close)
+    if phase == 1 or phase == 2
+        if bearC and (na(segLoBearClose) or close < segLoBearClose)
+            segLoBearClose := close
+            segLoBearOpen := open
+            segLoBearHigh := high
+            segLoAfter := low
+        else if not na(segLoAfter)
+            segLoAfter := math.min(segLoAfter, low)
+        if bullC and (na(segHiBullClose) or close > segHiBullClose)
+            segHiBullClose := close
+            segHiBullOpen := open
+            segHiBullLow := low
+            segHiAfter := high
+        else if not na(segHiAfter)
+            segHiAfter := math.max(segHiAfter, high)
+    if phase == 3 or phase == 4
+        if bullC and (na(seg2HiBullClose) or close > seg2HiBullClose)
+            seg2HiBullClose := close
+            seg2HiBullOpen := open
+            seg2HiBullLow := low
+        if bearC and (na(seg2LoBearClose) or close < seg2LoBearClose)
+            seg2LoBearClose := close
+            seg2LoBearOpen := open
+            seg2LoBearHigh := high
+
+    // ---------- Phase impulse / impulse2 ----------
+    if phase == 0 or phase == 3
+        // impulse2 me retracement ke baad 3 ke paar close = naya BoS, shift
+        bool shifted = false
+        if phase == 3 and not na(p3) and oppBar > p3Bar and f_beyond(oppPrice, p3, -s) and f_beyond(close, p3, s)
+            prevP1 := p1
+            prevP2 := p2
+            legStartBar := nz(bosBar, nz(p1Bar, 0))
+            p1 := p3
+            p1Bar := p3Bar
+            p2 := oppPrice
+            p2Bar := oppBar
+            p3 := na
+            p3Bar := na
+            bosBar := bar_index
+            bosSinceMss += 1
+            mbClose := s == 1 ? seg2HiBullClose : seg2LoBearClose
+            f_clearLatest()
+            f_drawPoint(p1Bar, p1, "1" + f_degSuffix(), s == -1, s == 1 ? colBull : colBear)
+            f_drawPoint(p2Bar, p2, "2" + f_degSuffix(), s == 1, s == 1 ? colBull : colBear)
+            f_drawBosMss(p1Bar, p1, bosSinceMss <= 1 ? (s == 1 ? "BoS ↑" : "BoS ↓") : (s == 1 ? "bos (i) ↑" : "bos (i) ↓"), true, s)
+            segLoBearClose := na
+            segHiBullClose := na
+            seg2HiBullClose := na
+            seg2LoBearClose := na
+            f_onBos()
+            phase := 3
+            extPrice := f_ext(high, low, s)
+            extBar := bar_index
+            closesBeyondP2 := 0
+            closesBeyondB := 0
+            array.clear(wavePrices)
+            array.clear(waveBars)
+            waveDir := -s
+            shifted := true
+        if not shifted
+            if f_beyond(f_ext(high, low, s), extPrice, s)
+                extPrice := f_ext(high, low, s)
+                extBar := bar_index
+            if phase == 3 and not na(p3) and bar_index > p3Bar and f_beyond(f_oppExt(high, low, s), oppPrice, -s)
+                oppPrice := f_oppExt(high, low, s)
+                oppBar := bar_index
+            if f_retracement(s) and extBar < bar_index
+                if phase == 0
+                    p1 := extPrice
+                    p1Bar := extBar
+                    legStartBar := math.max(0, extBar - 40)
+                    mbClose := s == 1 ? legHiBullClose : legLoBearClose
+                    f_clearLatest()
+                    f_drawPoint(p1Bar, p1, "1" + f_degSuffix(), s == -1, s == 1 ? colBull : colBear)
+                    segLoBearClose := na
+                    segHiBullClose := na
+                    segLoAfter := na
+                    segHiAfter := na
+                    phase := 1
+                else
+                    p3 := extPrice
+                    p3Bar := extBar
+                    f_drawPoint(p3Bar, p3, "3" + f_degSuffix(), s == -1, s == 1 ? colBull : colBear)
+                    phase := 4
+                    array.clear(wavePrices)
+                    array.clear(waveBars)
+                    waveDir := -s
+                    waveExtPrice := f_ext(high, low, waveDir)
+                    waveExtBar := bar_index
+                    fosAttempt := false
+                oppPrice := f_oppExt(high, low, s)
+                oppBar := bar_index
+                closesBeyondP2 := 0
+
+    // ---------- Phase corr1 / awaitBos ----------
+    else if phase == 1 or phase == 2
+        if phase == 1 and f_beyond(f_oppExt(high, low, s), oppPrice, -s)
+            oppPrice := f_oppExt(high, low, s)
+            oppBar := bar_index
+        // 2 confirm: retracement ke baad trend ki taraf murne ka criteria
+        if phase == 1 and oppBar < bar_index and f_retracement(-s)
+            p2 := oppPrice
+            p2Bar := oppBar
+            f_drawPoint(p2Bar, p2, "2" + f_degSuffix(), s == 1, s == 1 ? colBull : colBear)
+            phase := 2
+            closesBeyondP2 := 0
+        if not na(p1) and f_beyond(close, p1, s)
+            // BoS: ek candle close 1 ke paar (Lecture 4)
+            p2 := oppPrice
+            p2Bar := oppBar
+            bosBar := bar_index
+            bosSinceMss += 1
+            f_drawPoint(p2Bar, p2, "2" + f_degSuffix(), s == 1, s == 1 ? colBull : colBear)
+            f_drawBosMss(p1Bar, p1, bosSinceMss <= 1 ? (s == 1 ? "BoS ↑" : "BoS ↓") : (s == 1 ? "bos (i) ↑" : "bos (i) ↓"), true, s)
+            f_onBos()
+            phase := 3
+            extPrice := f_ext(high, low, s)
+            extBar := bar_index
+            closesBeyondP2 := 0
+            closesBeyondB := 0
+            array.clear(wavePrices)
+            array.clear(waveBars)
+            waveDir := -s
+            seg2HiBullClose := na
+            seg2LoBearClose := na
+        else if phase == 2 and not na(p2) and f_beyond(close, p2, -s)
+            // MSS: lagataar do candles 2 ke paar close (Lecture 4).
+            // Ek close/wick = fake out / liquidity sweep, MSS nahi.
+            closesBeyondP2 += 1
+            if closesBeyondP2 >= 2 and bosSinceMss >= 2
+                // Directional internal MSS count nahi hota (Lecture 24)
+                f_drawBosMss(p2Bar, p2, s == 1 ? "mss (i) ↓" : "mss (i) ↑", false, -s)
+                p1 := na
+                p2 := na
+                p3 := na
+                bosBar := na
+                phase := 0
+                extPrice := f_ext(high, low, s)
+                extBar := bar_index
+                oppPrice := f_oppExt(high, low, s)
+                oppBar := bar_index
+                closesBeyondP2 := 0
+            else if closesBeyondP2 >= 2
+                f_drawBosMss(p2Bar, p2, s == 1 ? "MSS ↓" : "MSS ↑", false, -s)
+                alert("SBT MSS confirm — side change", alert.freq_once_per_bar_close)
+                lastMssBar := bar_index
+                lastMssDir := -s
+                bosSinceMss := 0
+                prevP1 := p1
+                prevP2 := p2
+                dir := -s
+                p1 := na
+                p2 := na
+                p3 := na
+                bosBar := na
+                phase := 0
+                extPrice := f_ext(high, low, dir)
+                extBar := bar_index
+                oppPrice := f_oppExt(high, low, dir)
+                oppBar := bar_index
+                closesBeyondP2 := 0
+                legHiBullClose := na
+                legLoBearClose := na
+                st.modelStatus := "MSS ho gaya — naye structure ka wait, MSS zones par L28 rules"
+        else if not na(p1) and f_beyond(f_ext(high, low, s), p1, s) and f_retracement(s)
+            // Naya extreme + retracement: 1 update
+            p1 := f_ext(high, low, s)
+            p1Bar := bar_index
+            mbClose := s == 1 ? legHiBullClose : legLoBearClose
+            oppPrice := f_oppExt(high, low, s)
+            oppBar := bar_index
+            p2 := na
+            phase := 1
+            closesBeyondP2 := 0
+        else if not (phase == 2 and not na(p2) and f_beyond(close, p2, -s))
+            closesBeyondP2 := 0
+
+// MSS zones (Lecture 4): Breaker / QML / Double — sirf MSS ke baad bante hain
+f_makeMssZones(oldDir) =>
+    if array.size(mssZones) > 0
+        for i = 0 to array.size(mssZones) - 1
+            f_delZoneDraw(array.get(mssZones, i))
+        array.clear(mssZones)
+    if not na(p1) and not na(p2) and not na(p3)
+        if oldDir == 1
+            // Bullish -> bearish: Breaker (SBR), QML, Double Top
+            if not na(segLoBearClose)
+                Zone z1 = Zone.new("BREAKER", "Bearish Breaker (SBR)", segLoBearOpen, nz(segLoAfter, p2), p2Bar, bar_index, -1, false, false, na, na)
+                if showMssZones
+                    [b1, t1] = f_zoneBox(z1, color.new(colBear, 86), colBear)
+                    z1.bx := b1
+                    z1.lb := t1
+                array.push(mssZones, z1)
+            if not na(legHiBullClose)
+                Zone z2 = Zone.new("QML", "QML", p1, legHiBullClose, p1Bar, bar_index, -1, false, false, na, na)
+                if showMssZones
+                    [b2, t2] = f_zoneBox(z2, color.new(color.purple, 86), color.purple)
+                    z2.bx := b2
+                    z2.lb := t2
+                array.push(mssZones, z2)
+            if not na(seg2HiBullClose)
+                Zone z3 = Zone.new("DOUBLE", "Double Top", p3, seg2HiBullOpen, p3Bar, bar_index, -1, false, false, na, na)
+                if showMssZones
+                    [b3, t3] = f_zoneBox(z3, color.new(color.orange, 86), color.orange)
+                    z3.bx := b3
+                    z3.lb := t3
+                array.push(mssZones, z3)
+        else
+            if not na(segHiBullClose)
+                Zone z1 = Zone.new("BREAKER", "Bullish Breaker (RBS)", nz(segHiAfter, p2), segHiBullOpen, p2Bar, bar_index, 1, false, false, na, na)
+                if showMssZones
+                    [b1, t1] = f_zoneBox(z1, color.new(colBull, 86), colBull)
+                    z1.bx := b1
+                    z1.lb := t1
+                array.push(mssZones, z1)
+            if not na(legLoBearClose)
+                Zone z2 = Zone.new("QML", "QML", legLoBearClose, p1, p1Bar, bar_index, 1, false, false, na, na)
+                if showMssZones
+                    [b2, t2] = f_zoneBox(z2, color.new(color.purple, 86), color.purple)
+                    z2.bx := b2
+                    z2.lb := t2
+                array.push(mssZones, z2)
+            if not na(seg2LoBearClose)
+                Zone z3 = Zone.new("DOUBLE", "Double Bottom", seg2LoBearOpen, p3, p3Bar, bar_index, 1, false, false, na, na)
+                if showMssZones
+                    [b3, t3] = f_zoneBox(z3, color.new(color.orange, 86), color.orange)
+                    z3.bx := b3
+                    z3.lb := t3
+                array.push(mssZones, z3)
+
+// ---------- Phase corr2: five waves / BoS / MSS ----------
+if barstate.isconfirmed and phase == 4 and not na(p3Bar) and p3Bar < bar_index
+    int s = dir
+    if f_beyond(f_oppExt(high, low, s), oppPrice, -s)
+        oppPrice := f_oppExt(high, low, s)
+        oppBar := bar_index
+    if f_beyond(f_ext(high, low, waveDir), waveExtPrice, waveDir)
+        waveExtPrice := f_ext(high, low, waveDir)
+        waveExtBar := bar_index
+    float cWave = array.size(wavePrices) >= 3 ? array.get(wavePrices, 2) : na
+    bool eCloseNow = array.size(wavePrices) >= 4 and not na(cWave) and f_beyond(close, cWave, -s)
+    // Wave leg confirm: retracement criteria waveDir ke against
+    if f_retracement(waveDir) and waveExtBar < bar_index and not eCloseNow
+        if array.size(wavePrices) >= 4
+            // a,b,c,d ke baad e nahi aur nayi leg = five waves fail, recount
+            array.clear(wavePrices)
+            array.clear(waveBars)
+            waveDir := -s
+        else
+            array.push(wavePrices, waveExtPrice)
+            array.push(waveBars, waveExtBar)
+            string wName = array.size(wavePrices) == 1 ? "1(a)" : array.size(wavePrices) == 2 ? "2(b)" : array.size(wavePrices) == 3 ? "3(c)" : "4(d)"
+            if showWaves and f_nearPrice(waveExtPrice)
+                array.push(waveLabels, label.new(waveExtBar, waveExtPrice, wName, style=waveDir == 1 ? label.style_label_down : label.style_label_up, color=color.new(colWave, 10), textcolor=color.white, size=size.small))
+            waveDir := -waveDir
+        waveExtPrice := f_ext(high, low, waveDir)
+        waveExtBar := bar_index
+    cWave := array.size(wavePrices) >= 3 ? array.get(wavePrices, 2) : na
+    bool fiveWaveMss = array.size(wavePrices) >= 4 and not na(cWave) and f_beyond(close, cWave, -s)
+    // ABC invalidation (L5/6): b ke paar do close ya ek bari candle
+    float bWave = array.size(wavePrices) >= 2 ? array.get(wavePrices, 1) : na
+    bool abcInvalid = false
+    if array.size(wavePrices) >= 3 and not na(bWave) and f_beyond(close, bWave, s)
+        closesBeyondB += 1
+        float avgBody = ta.sma(math.abs(close - open), 10)
+        bool bigCandle = not na(avgBody) and avgBody > 0 and math.abs(close - open) >= avgBody * 2
+        if closesBeyondB >= 2 or bigCandle
+            abcInvalid := true
+    else
+        closesBeyondB := 0
+    // Failure of Swing attempt (L24): 3 ke paar wick, close andar
+    if not na(p3) and f_beyond(f_ext(high, low, s), p3, s) and not f_beyond(close, p3, s)
+        fosAttempt := true
+    if not na(p3) and f_beyond(close, p3, s)
+        // BoS shift: 3 naya 1, retracement extreme naya 2 (Lecture 3/4)
+        prevP1 := p1
+        prevP2 := p2
+        legStartBar := nz(bosBar, nz(p1Bar, 0))
+        p1 := p3
+        p1Bar := p3Bar
+        p2 := oppPrice
+        p2Bar := oppBar
+        p3 := na
+        p3Bar := na
+        bosBar := bar_index
+        bosSinceMss += 1
+        mbClose := s == 1 ? seg2HiBullClose : seg2LoBearClose
+        f_clearLatest()
+        f_drawPoint(p1Bar, p1, "1" + f_degSuffix(), s == -1, s == 1 ? colBull : colBear)
+        f_drawPoint(p2Bar, p2, "2" + f_degSuffix(), s == 1, s == 1 ? colBull : colBear)
+        f_drawBosMss(p1Bar, p1, bosSinceMss <= 1 ? (s == 1 ? "BoS ↑" : "BoS ↓") : (s == 1 ? "bos (i) ↑" : "bos (i) ↓"), true, s)
+        segLoBearClose := na
+        segHiBullClose := na
+        seg2HiBullClose := na
+        seg2LoBearClose := na
+        f_onBos()
+        phase := 3
+        extPrice := f_ext(high, low, s)
+        extBar := bar_index
+        closesBeyondP2 := 0
+        closesBeyondB := 0
+        array.clear(wavePrices)
+        array.clear(waveBars)
+        waveDir := -s
+        fosAttempt := false
+        fosStatus := ""
+    else if not na(p3) and f_beyond(f_ext(high, low, s), p3, s)
+        // Naya extreme paar lekin close nahi: impulse aage, ABC counting khatam.
+        // Wick sweep BoS nahi hai. Failure of swing attempt note rakho.
+        phase := 3
+        extPrice := f_ext(high, low, s)
+        extBar := bar_index
+        array.clear(wavePrices)
+        array.clear(waveBars)
+        waveDir := -s
+        waveExtPrice := f_ext(high, low, waveDir)
+        waveExtBar := bar_index
+        closesBeyondP2 := 0
+        closesBeyondB := 0
+        fosStatus := "Failure of Swing attempt: 3 ke paar wick, body close nahi — confirm tab jab retracement criteria se wapas mure (L24)"
+    else if abcInvalid
+        abcInvalidated := true
+        array.clear(wavePrices)
+        array.clear(waveBars)
+        waveDir := -s
+        waveExtPrice := f_ext(high, low, waveDir)
+        waveExtBar := bar_index
+        closesBeyondB := 0
+        closesBeyondP2 := 0
+        st.modelStatus := "ABC invalid ho gayi (L5/6) — five waves naye sire se gini jayengi"
+    else if fiveWaveMss
+        // Five waves complete = MSS, five waves follow (Lecture 5 priority).
+        // 3(c) naya 1, 4(d) naya 2. Breaker/QML/Double nahi bante.
+        if showWaves
+            array.push(waveLabels, label.new(bar_index, close, "5(e)", style=s == 1 ? label.style_label_up : label.style_label_down, color=color.new(colWave, 10), textcolor=color.white, size=size.small))
+        f_drawBosMss(array.get(waveBars, 2), cWave, "MSS (5 waves)", false, -s)
+        alert("SBT Five Waves MSS confirm — side change", alert.freq_once_per_bar_close)
+        fiveComplete := true
+        lastMssBar := bar_index
+        lastMssDir := -s
+        bosSinceMss := 0
+        prevP1 := p1
+        prevP2 := p2
+        float dWave = array.get(wavePrices, 3)
+        int dBar = array.get(waveBars, 3)
+        int bBar = array.get(waveBars, 1)
+        dir := -s
+        p1 := cWave
+        p1Bar := array.get(waveBars, 2)
+        p2 := dWave
+        p2Bar := dBar
+        p3 := na
+        p3Bar := na
+        bosBar := bar_index
+        legStartBar := bBar
+        mbClose := dir == 1 ? legHiBullClose : legLoBearClose
+        f_clearLatest()
+        f_drawPoint(p1Bar, p1, "1", dir == -1, dir == 1 ? colBull : colBear)
+        f_drawPoint(p2Bar, p2, "2", dir == 1, dir == 1 ? colBull : colBear)
+        segLoBearClose := na
+        segHiBullClose := na
+        seg2HiBullClose := na
+        seg2LoBearClose := na
+        f_onBos()
+        phase := 3
+        extPrice := f_ext(high, low, dir)
+        extBar := bar_index
+        oppPrice := f_oppExt(high, low, dir)
+        oppBar := bar_index
+        closesBeyondP2 := 0
+        closesBeyondB := 0
+        array.clear(wavePrices)
+        array.clear(waveBars)
+        waveDir := -dir
+        st.modelStatus := "Five waves MSS — naya main structure inhi waves se, purana khatam (L5)"
+    else if not na(p2) and f_beyond(close, p2, -s)
+        closesBeyondP2 += 1
+        if closesBeyondP2 >= 2 and bosSinceMss >= 2
+            f_drawBosMss(p2Bar, p2, s == 1 ? "mss (i) ↓" : "mss (i) ↑", false, -s)
+            p1 := na
+            p2 := na
+            p3 := na
+            bosBar := na
+            phase := 0
+            extPrice := f_ext(high, low, s)
+            extBar := bar_index
+            oppPrice := f_oppExt(high, low, s)
+            oppBar := bar_index
+            closesBeyondP2 := 0
+        else if closesBeyondP2 >= 2
+            // Do-close MSS (Lecture 4): Breaker/QML/Double zones bante hain
+            f_makeMssZones(s)
+            f_drawBosMss(p2Bar, p2, s == 1 ? "MSS ↓" : "MSS ↑", false, -s)
+            alert("SBT MSS confirm — side change", alert.freq_once_per_bar_close)
+            lastMssBar := bar_index
+            lastMssDir := -s
+            bosSinceMss := 0
+            prevP1 := p1
+            prevP2 := p2
+            dir := -s
+            p1 := na
+            p2 := na
+            p3 := na
+            bosBar := na
+            phase := 0
+            extPrice := f_ext(high, low, dir)
+            extBar := bar_index
+            oppPrice := f_oppExt(high, low, dir)
+            oppBar := bar_index
+            closesBeyondP2 := 0
+            legHiBullClose := na
+            legLoBearClose := na
+            st.modelStatus := "MSS ho gaya — Breaker/QML/Double par L28 rules, half risk"
+    else
+        closesBeyondP2 := 0
+
+// ---------------- Hidden structure (Lecture 6) -----------------------------
+// Mother candle range ke ANDAR anti-directional five waves 1(a)-5(e).
+// Sirf a/b do-point marking ghalat hai. Wave tab valid jab close pichli
+// wave ke paar ho (Lecture 12). 5 complete = hidden hi main structure,
+// purana structure/MB khatam, naya 1=3(c), 2=4(d) (Umair ki correction).
+var float minLowSinceP1 = na
+var float maxHighSinceP1 = na
+var int hidCooldownBar = na
+
+if barstate.isconfirmed and phase != 4
+    int s = dir
+    if not na(p1Bar) and bar_index >= p1Bar
+        minLowSinceP1 := na(minLowSinceP1) or bar_index == p1Bar ? low : math.min(minLowSinceP1, low)
+        maxHighSinceP1 := na(maxHighSinceP1) or bar_index == p1Bar ? high : math.max(maxHighSinceP1, high)
+    if not hidActive and bar_index >= 2 and (na(hidCooldownBar) or bar_index > hidCooldownBar + 5)
+        bool motherOpp = s == -1 ? close[1] > open[1] : close[1] < open[1]
+        bool n1Ok = s == -1 ? close <= high[1] : close >= low[1]
+        if motherOpp and n1Ok
+            hidActive := true
+            hidMotherBar := bar_index - 1
+            hidTop := s == -1 ? high[1] : open[1]
+            hidBot := s == -1 ? open[1] : low[1]
+            hidDir := -s
+            array.clear(hidPrices)
+            array.clear(hidBars)
+            array.push(hidPrices, s == -1 ? high[1] : low[1])
+            array.push(hidBars, bar_index - 1)
+            hidWaveDir := s
+            hidExtPrice := f_ext(high, low, hidWaveDir)
+            hidExtBar := bar_index
+            hidStatus := "Hidden structure ban sakti hai — mother range " + f_fmt(hidBot) + "–" + f_fmt(hidTop)
+    else if hidActive
+        bool motherInvalid = s == -1 ? close < hidBot : close > hidTop
+        if motherInvalid
+            hidActive := false
+            hidCooldownBar := bar_index
+            hidStatus := "Hidden structure khatam — mother candle invalid ho gayi (L6)"
+            if array.size(hidLabels) > 0
+                for i = 0 to array.size(hidLabels) - 1
+                    label.delete(array.get(hidLabels, i))
+                array.clear(hidLabels)
+        else
+            if f_beyond(f_ext(high, low, hidWaveDir), hidExtPrice, hidWaveDir)
+                hidExtPrice := f_ext(high, low, hidWaveDir)
+                hidExtBar := bar_index
+            bool legOutOfRange = hidExtPrice < hidBot or hidExtPrice > hidTop
+            float hidC = array.size(hidPrices) >= 3 ? array.get(hidPrices, 2) : na
+            bool hidComplete = array.size(hidPrices) >= 4 and not na(hidC) and f_beyond(close, hidC, hidDir)
+            if legOutOfRange and not hidComplete
+                hidActive := false
+                hidCooldownBar := bar_index
+                hidStatus := "Hidden structure nahi — leg mother range se bahar gayi (L6)"
+            else if hidComplete
+                if showWaves
+                    label.new(bar_index, close, "5(e) Hidden", style=hidDir == 1 ? label.style_label_down : label.style_label_up, color=color.new(colWave, 10), textcolor=color.white, size=size.small)
+                alert("SBT Hidden Structure five waves complete — MSS, naya main structure", alert.freq_once_per_bar_close)
+                prevP1 := p1
+                prevP2 := p2
+                float hidD = array.get(hidPrices, 3)
+                int hidDBar = array.get(hidBars, 3)
+                dir := hidDir
+                p1 := hidC
+                p1Bar := array.get(hidBars, 2)
+                p2 := hidD
+                p2Bar := hidDBar
+                p3 := na
+                p3Bar := na
+                bosBar := bar_index
+                bosSinceMss := 0
+                legStartBar := hidMotherBar
+                mbClose := dir == 1 ? legHiBullClose : legLoBearClose
+                f_clearLatest()
+                f_drawPoint(p1Bar, p1, "1", dir == -1, dir == 1 ? colBull : colBear)
+                f_drawPoint(p2Bar, p2, "2", dir == 1, dir == 1 ? colBull : colBear)
+                segLoBearClose := na
+                segHiBullClose := na
+                seg2HiBullClose := na
+                seg2LoBearClose := na
+                f_onBos()
+                phase := 3
+                extPrice := f_ext(high, low, dir)
+                extBar := bar_index
+                oppPrice := f_oppExt(high, low, dir)
+                oppBar := bar_index
+                hidActive := false
+                hidCooldownBar := bar_index
+                hidStatus := "Hidden five waves COMPLETE — hidden hi main structure, purana MB khatam (L5/6)"
+                st.modelStatus := hidStatus
+            else if f_retracement(hidWaveDir) and hidExtBar < bar_index and array.size(hidPrices) < 4
+                float prevLeg = array.get(hidPrices, array.size(hidPrices) - 1)
+                bool waveValid = array.size(hidPrices) < 2 or f_beyond(close, prevLeg, -hidWaveDir) or f_beyond(f_ext(high, low, hidWaveDir), prevLeg, hidWaveDir)
+                if waveValid
+                    array.push(hidPrices, hidExtPrice)
+                    array.push(hidBars, hidExtBar)
+                    if array.size(hidPrices) >= 3 and showWaves and f_nearPrice(array.get(hidPrices, array.size(hidPrices) - 1))
+                        // a,b,c confirm honay par hi marking (proper five waves)
+                        for k = 0 to array.size(hidPrices) - 1
+                            string hn = k == 0 ? "1(a)" : k == 1 ? "2(b)" : k == 2 ? "3(c)" : "4(d)"
+                            label hl = label.new(array.get(hidBars, k), array.get(hidPrices, k), hn, style=k % 2 == 0 ? label.style_label_down : label.style_label_up, color=color.new(colWave, 25), textcolor=color.white, size=size.tiny)
+                            array.push(hidLabels, hl)
+                    hidStatus := "Hidden structure five waves ban rahi hain: " + str.tostring(array.size(hidPrices)) + " legs confirm, agli wave baqi (L6)"
+                    hidWaveDir := -hidWaveDir
+                    hidExtPrice := f_ext(high, low, hidWaveDir)
+                    hidExtBar := bar_index
+
+// Naya BoS = puranay IDM boxes delete (sirf latest structure)
+var int cleanedBosBar = na
+if barstate.isconfirmed and not na(bosBar) and bosBar != nz(cleanedBosBar, -1)
+    cleanedBosBar := bosBar
+    if not na(idmABox)
+        box.delete(idmABox)
+        idmABox := na
+    if not na(idmALabel)
+        label.delete(idmALabel)
+        idmALabel := na
+    if not na(idmBBox)
+        box.delete(idmBBox)
+        idmBBox := na
+    if not na(idmBLabel)
+        label.delete(idmBLabel)
+        idmBLabel := na
+
+// ---------------- Zone test + Models live (Lecture 8/9/11/17) -------------
+if barstate.isconfirmed and not na(bosBar) and bar_index > bosBar
+    int s = dir
+    // Latest zone hi chart par: price door chali jaye to box hata do (scale
+    // safe), price wapas qareeb aaye to wahi zone dobara ban jayega.
+    if showZones and na(st.mbBox) and f_zoneDrawOk(st.mbTop, st.mbBot)
+        st.mbBox := box.new(f_boxLeft(p1Bar), st.mbTop, bar_index + 3, st.mbBot, border_color=color.new(#ff9800, 0), bgcolor=colMb, border_width=1)
+        st.mbLabel := label.new(bar_index + 3, s == 1 ? st.mbBot : st.mbTop, "MB (1) " + f_fmt(st.mbBot) + "–" + f_fmt(st.mbTop), style=label.style_label_left, color=color.new(#ff9800, 10), textcolor=color.white, size=size.tiny)
+    if not na(st.mbBox) and not f_zoneDrawOk(st.mbTop, st.mbBot)
+        box.delete(st.mbBox)
+        st.mbBox := na
+        if not na(st.mbLabel)
+            label.delete(st.mbLabel)
+            st.mbLabel := na
+    if not na(st.mbBox)
+        box.set_right(st.mbBox, bar_index + 3)
+        box.set_left(st.mbBox, f_boxLeft(p1Bar))
+        if not na(st.mbLabel)
+            label.set_x(st.mbLabel, bar_index + 3)
+    if showZones and na(st.z2Box) and f_zoneDrawOk(st.z2Top, st.z2Bot)
+        st.z2Box := box.new(f_boxLeft(p2Bar), st.z2Top, bar_index + 3, st.z2Bot, border_color=color.new(#2196f3, 0), bgcolor=colZ2, border_width=1)
+        string z2Name2 = s == 1 ? "Area of 2 (Protected Low) " : "Area of 2 (Protected High) "
+        st.z2Label := label.new(bar_index + 3, s == 1 ? st.z2Bot : st.z2Top, z2Name2 + f_fmt(st.z2Bot) + "–" + f_fmt(st.z2Top), style=label.style_label_left, color=color.new(#2196f3, 10), textcolor=color.white, size=size.tiny)
+    if not na(st.z2Box) and not f_zoneDrawOk(st.z2Top, st.z2Bot)
+        box.delete(st.z2Box)
+        st.z2Box := na
+        if not na(st.z2Label)
+            label.delete(st.z2Label)
+            st.z2Label := na
+    if not na(st.z2Box)
+        box.set_right(st.z2Box, bar_index + 3)
+        box.set_left(st.z2Box, f_boxLeft(p2Bar))
+        if not na(st.z2Label)
+            label.set_x(st.z2Label, bar_index + 3)
+    // IDM A detection: MB ke paar trend candle, MB se overlap nahi (L17)
+    if na(st.idmABar) and not st.mbTested and not na(st.mbTop) and bar_index > nz(p1Bar, 0)
+        bool trendCandle = s == 1 ? close > open : close < open
+        bool fullyBeyond = s == 1 ? close < st.mbBot and high < st.mbBot : close > st.mbTop and low > st.mbTop
+        if trendCandle and fullyBeyond
+            float sweepLvl = s == 1 ? nz(minLowSinceP1, low) : nz(maxHighSinceP1, high)
+            st.idmATop := math.max(high, sweepLvl)
+            st.idmABot := math.min(low, sweepLvl)
+            st.idmABar := bar_index
+            st.hasM7A := not na(st.z2Top)
+            st.hasM8A := true
+            idmADrawTop := high
+            idmADrawBot := low
+            if showIdm and f_zoneDrawOk(idmADrawTop, idmADrawBot)
+                idmABox := box.new(bar_index, idmADrawTop, bar_index + 3, idmADrawBot, border_color=color.new(color.teal, 0), bgcolor=color.new(color.teal, 86), border_width=1)
+                idmALabel := label.new(bar_index + 3, s == 1 ? idmADrawBot : idmADrawTop, "IDM A — sweep chahiye", style=label.style_label_left, color=color.new(color.teal, 10), textcolor=color.white, size=size.tiny)
+            st.modelStatus := "IDM A ban gaya — pehle is ka sweep, phir zone test (L17/26)"
+    if not na(idmABox) and not f_zoneDrawOk(idmADrawTop, idmADrawBot)
+        box.delete(idmABox)
+        idmABox := na
+        if not na(idmALabel)
+            label.delete(idmALabel)
+            idmALabel := na
+    if not na(idmABox)
+        box.set_right(idmABox, bar_index + 3)
+        if not na(idmALabel)
+            label.set_x(idmALabel, bar_index + 3)
+    if showIdm and na(idmBBox) and f_zoneDrawOk(st.idmBTop, st.idmBBot)
+        idmBBox := box.new(f_boxLeft(st.idmBBar), st.idmBTop, bar_index + 3, st.idmBBot, border_color=color.new(color.teal, 0), bgcolor=color.new(color.teal, 88), border_width=1)
+        idmBLabel := label.new(bar_index + 3, s == 1 ? st.idmBBot : st.idmBTop, "IDM B (" + st.idmBLabelText + ")", style=label.style_label_left, color=color.new(color.teal, 10), textcolor=color.white, size=size.tiny)
+    if not na(idmBBox) and not f_zoneDrawOk(st.idmBTop, st.idmBBot)
+        box.delete(idmBBox)
+        idmBBox := na
+        if not na(idmBLabel)
+            label.delete(idmBLabel)
+            idmBLabel := na
+    if not na(idmBBox)
+        box.set_right(idmBBox, bar_index + 3)
+        box.set_left(idmBBox, f_boxLeft(st.idmBBar))
+        if not na(idmBLabel)
+            label.set_x(idmBLabel, bar_index + 3)
+    // Inducement sweep (pehli IDM ka sweep lazmi, Lecture 26)
+    if not na(st.idmABar) and not st.idmASwept and bar_index > st.idmABar and (s == 1 ? low < st.idmABot : high > st.idmATop)
+        st.idmASwept := true
+        idmASweepBar := bar_index
+        st.modelStatus := "IDM A sweep ho gaya — ab zone test, testing candle paar close na kare"
+    if not na(st.idmBBar) and not st.idmBSwept and bar_index > st.idmBBar and (s == 1 ? low < st.idmBBot : high > st.idmBTop)
+        st.idmBSwept := true
+        st.modelStatus := "IDM B sweep ho gaya — ab area of 2 test"
+    if not na(st.idm8bBar) and not st.idm8bSwept and bar_index > st.idm8bBar and (s == 1 ? low < st.idm8bBot : high > st.idm8bTop)
+        st.idm8bSwept := true
+    // Zone leave phir test (BoS ke foran baad zone ke andar candle test nahi)
+    if not na(st.mbTop) and not st.mbLeft and (s == 1 ? close > st.mbTop : close < st.mbBot)
+        st.mbLeft := true
+    if not na(st.z2Top) and not st.z2Left and (s == 1 ? close > st.z2Top : close < st.z2Bot)
+        st.z2Left := true
+    bool mbTestNow = st.mbLeft and not st.mbTested and not na(st.mbTop) and (s == 1 ? low <= st.mbTop : high >= st.mbBot)
+    bool z2TestNow = st.z2Left and not st.z2Tested and not na(st.z2Top) and (s == 1 ? low <= st.z2Top : high >= st.z2Bot)
+    // MB reclaim (Lecture 18): paar close ke baad wapas andar close = valid
+    if st.mbReclaimWatch and not (s == 1 ? close < st.mbBot : close > st.mbTop)
+        st.mbReclaimWatch := false
+        pendingModels := "Model 2/3/5 (MB reclaim L18)"
+        pendingBar := bar_index
+        pendingZoneFar := s == 1 ? st.mbBot : st.mbTop
+        st.modelStatus := "MB reclaim close — agli candle opening par entry (L18)"
+    if mbTestNow
+        st.mbTested := true
+        if not st.origTestDone
+            st.origTestDone := true
+            st.origTestBar := bar_index
+        bool closeBeyond = s == 1 ? close < st.mbBot : close > st.mbTop
+        if closeBeyond
+            st.mbReclaimWatch := true
+            mbReclaimBar := bar_index
+            st.modelStatus := "Testing candle MB ke paar close — reclaim close ka wait, warna MSS (L18)"
+        else
+            string models = ""
+            if not st.condAtMb
+                if st.hasM2
+                    models += "Model 2 "
+                if st.hasM3
+                    models += "Model 3 "
+                if st.hasM5
+                    models += "Model 5 "
+            if st.idmASwept and st.hasM8A
+                models += "Model 8A "
+            if st.idm8bSwept and st.hasM8B
+                models += "Model 8B "
+            if models != ""
+                pendingModels := models
+                pendingBar := bar_index
+                pendingZoneFar := s == 1 ? st.mbBot : st.mbTop
+                st.modelStatus := models + "confirm — agli candle opening par entry"
+            else if st.condAtMb
+                st.modelStatus := "MB test ho gaya lekin BLOCKED: " + st.reasonsAtMb + "inducement/sweep wala model chahiye (L16/17)"
+            else
+                st.modelStatus := "MB test ho gaya lekin koi direct model nahi bana (M2/M3/M5 shartein poori nahi)"
+    if z2TestNow
+        st.z2Tested := true
+        if not st.origTestDone
+            st.origTestDone := true
+            st.origTestBar := bar_index
+        bool closeBeyond = s == 1 ? close < st.z2Bot : close > st.z2Top
+        if closeBeyond
+            st.modelStatus := "Testing candle area of 2 ke paar body close — direct trade nahi, inducement/sweep ya MSS wait (L16/17)"
+        else
+            string models = ""
+            if not st.condAt2
+                if st.hasM1
+                    models += "Model 1 "
+                if st.hasM4
+                    models += "Model 4 "
+            if st.idmASwept and st.hasM7A
+                models += "Model 7A "
+            if st.idmBSwept and st.hasM7B
+                models += "Model 7B "
+            if models != ""
+                pendingModels := models
+                pendingBar := bar_index
+                pendingZoneFar := s == 1 ? st.z2Bot : st.z2Top
+                st.modelStatus := models + "confirm — agli candle opening par entry"
+            else if st.condAt2
+                st.modelStatus := "Area of 2 test ho gaya lekin BLOCKED: " + st.reasonsAt2 + "inducement/sweep wala model chahiye (L16/17)"
+    // Turtle Soup Model 9/10: IDM na ho, sweep next unmitigated PD tak (L17)
+    bool noIdm = na(st.idmABar) and na(st.idmBBar)
+    if noIdm and not na(st.nextPdTop) and (st.condAt2 or st.condAtMb)
+        bool sweep9 = not na(st.z2Top) and (s == 1 ? low <= st.nextPdTop and low < st.z2Bot : high >= st.nextPdBot and high > st.z2Top)
+        bool sweep10 = not na(st.mbTop) and (s == 1 ? low <= st.nextPdTop and low < st.mbBot : high >= st.nextPdBot and high > st.mbTop)
+        bool closeBeyondZ = not na(st.z2Top) and (s == 1 ? close < st.z2Bot : close > st.z2Top)
+        bool closeBeyondMb = not na(st.mbTop) and (s == 1 ? close < st.mbBot : close > st.mbTop)
+        if sweep9 and not closeBeyondZ and pendingModels == ""
+            pendingModels := "Model 9 (Turtle Soup)"
+            pendingBar := bar_index
+            pendingZoneFar := s == 1 ? st.z2Bot : st.z2Top
+            st.modelStatus := "Model 9 turtle soup sweep ho gaya next PD array tak — agli candle entry"
+        else if sweep10 and not closeBeyondMb and pendingModels == ""
+            pendingModels := "Model 10 (Turtle Soup MB)"
+            pendingBar := bar_index
+            pendingZoneFar := s == 1 ? st.mbBot : st.mbTop
+            st.modelStatus := "Model 10 turtle soup sweep ho gaya — agli candle entry"
+    // Condition 4 / Advance guidance (L16/L28)
+    if not na(p3) and st.origTestDone and (s == 1 ? high >= p3 : low <= p3)
+        st.target3Reached := true
+        st.cond4 := true
+        st.modelStatus := "TP1 (3) hit — breakeven karo (L16/25). Return par Advance New Method: testing-time SnD unmitigated ho to test par entry, mitigated ho to IDM/sweep wait, paar close ho to Model 7/8 (L28)"
+
+// MSS zones test (Lecture 28: wohi rules as-is, half risk)
+if barstate.isconfirmed and array.size(mssZones) > 0
+    for i = 0 to array.size(mssZones) - 1
+        Zone z = array.get(mssZones, i)
+        if not na(z.bx) and not f_zoneDrawOk(z.top, z.bottom)
+            f_delZoneDraw(z)
+        if not na(z.bx)
+            box.set_right(z.bx, bar_index + 3)
+            box.set_left(z.bx, f_boxLeft(z.fromBar))
+            if not na(z.lb)
+                label.set_x(z.lb, bar_index + 3)
+        if not z.mitigated and bar_index > z.formedBar
+            if not z.leftZone
+                if z.dir == 1 and close > z.top
+                    z.leftZone := true
+                if z.dir == -1 and close < z.bottom
+                    z.leftZone := true
+            else if z.dir == 1 ? low <= z.top : high >= z.bottom
+                z.mitigated := true
+                bool closeBeyond = z.dir == 1 ? close < z.bottom : close > z.top
+                if not closeBeyond and pendingModels == ""
+                    pendingModels := "MSS " + z.label + " (L28 half risk)"
+                    pendingBar := bar_index
+                    pendingZoneFar := z.dir == 1 ? z.bottom : z.top
+                    st.modelStatus := "MSS zone test ho gaya — agli candle entry, half risk (L28). PD array na ho to pehle inducement/sweep lazmi tha, chart par check kar lo"
+
+// ---------------- Fib (Lecture 19 targets / Lecture 20 retracement) --------
+if not na(p2) and not na(p3)
+    float range23 = p3 - (p3 - p2) * 0.23
+    float range38 = p3 - (p3 - p2) * 0.38
+    float justFormed = oppPrice
+    float leg = p3 - justFormed
+    if dir * leg > 0
+        fib141 := justFormed + leg * 1.41
+        fib161 := justFormed + leg * 1.61
+        fib200 := justFormed + leg * 2.0
+    if not na(st.mbTop) and not na(st.z2Top)
+        float structEdge = dir == 1 ? math.max(st.mbTop, st.z2Top) : math.min(st.mbBot, st.z2Bot)
+        overextended := dir == 1 ? range38 > structEdge and range23 > structEdge : range38 < structEdge and range23 < structEdge
+    if barstate.islast
+        f_clearFib()
+        f_drawFibLine(range23, "Fib 23%", color.gray)
+        f_drawFibLine(range38, "Fib 38%", color.gray)
+        f_drawFibLine(p3 - (p3 - p2) * 0.5, "Fib 50%", color.gray)
+        f_drawFibLine(p3 - (p3 - p2) * 0.618, "Fib 61.8%", color.gray)
+        f_drawFibLine(fib141, "Fib 141 safe", color.teal)
+        f_drawFibLine(fib161, "Fib 161 safe", color.teal)
+        f_drawFibLine(fib200, "Fib 200 ext", color.orange)
+
+// Opposite side qareebi Supply/Demand — sirf ek zone, latest
+var box oppBox = na
+var label oppLabel = na
+
+// ---------------- Dashboard table ------------------------------------------
+var table dash = table.new(position.top_right, 2, 11, bgcolor=color.new(color.black, 15), border_width=1)
+
+f_row(r, k, v, vCol) =>
+    table.cell(dash, 0, r, k, text_color=color.new(color.white, 25), text_size=size.small)
+    table.cell(dash, 1, r, v, text_color=vCol, text_size=size.small)
+
+f_condText(lagi) => lagi ? "❌ LAGI HAI (direct trade nahi)" : "✅ CLEAR (ye masla nahi hai)"
+
+if barstate.islast and showTable
+    string side = dir == 1 ? "BULLISH (buyer)" : "BEARISH (seller)"
+    string phaseText = phase == 0 ? "Impulse — 1 confirm ka wait" : phase == 1 ? "Correction 1 — 2 confirm ka wait" : phase == 2 ? "2 confirm — BoS ya MSS ka wait" : phase == 3 ? "Impulse 2 — 3 confirm ka wait" : "Correction 2 — five waves / BoS / MSS"
+    // Condition 5: raste me unmitigated opposite PD array
+    bool cond5 = false
+    string cond5Label = ""
+    float oppTop = na
+    float oppBot = na
+    int oppFrom = na
+    string oppKind = ""
+    float oppDist = na
+    if array.size(pdZones) > 0
+        for i = 0 to array.size(pdZones) - 1
+            Zone z = array.get(pdZones, i)
+            bool inPath = z.dir == -dir and not z.mitigated and (dir == 1 ? z.bottom > close and (na(p3) or z.bottom < p3) : z.top < close and (na(p3) or z.top > p3))
+            if inPath
+                cond5 := true
+                cond5Label := z.label
+            bool oppSide = z.dir == -dir and not z.mitigated and (z.kind == "SUPPLY" or z.kind == "DEMAND" or z.kind == "OB")
+            if oppSide
+                float d = dir == 1 ? z.bottom - close : close - z.top
+                if d > -math.abs(close) * 0.01 and (na(oppDist) or math.abs(d) < oppDist)
+                    oppDist := math.abs(d)
+                    oppTop := z.top
+                    oppBot := z.bottom
+                    oppFrom := z.fromBar
+                    oppKind := z.label
+    string modelsText = ""
+    modelsText += st.hasM1 ? "M1 " : ""
+    modelsText += st.hasM2 ? "M2 " : ""
+    modelsText += st.hasM3 ? "M3 " : ""
+    modelsText += st.hasM4 ? "M4 " : ""
+    modelsText += st.hasM5 ? "M5 " : ""
+    modelsText += st.hasM7A ? "7A " : ""
+    modelsText += st.hasM7B ? "7B " : ""
+    modelsText += st.hasM8A ? "8A " : ""
+    modelsText += st.hasM8B ? "8B " : ""
+    modelsText += st.hasM9 ? "M9 " : ""
+    modelsText += st.hasM10 ? "M10 " : ""
+    string waveText = phase == 4 ? str.tostring(array.size(wavePrices)) + " waves confirm, agli ban rahi hai" : fiveComplete ? "Five waves complete — MSS ho chuka" : "3 confirm ke baad gini jayengi (L5)"
+    string htfText = "—"
+    if useHtf
+        bool dAtOb = dObDir != 0 and not dObMit and close >= nz(dObBot, 0) and close <= nz(dObTop, 0)
+        bool wAtOb = wObDir != 0 and not wObMit and close >= nz(wObBot, 0) and close <= nz(wObTop, 0)
+        if dAtOb or wAtOb
+            htfText := "Price " + (wAtOb ? "Weekly" : "Daily") + " unmitigated OB par hai — Model 6: H1 par OB direction me MSS wait karo, phir H1 model (L11). 4 candles paar close = OB ignore"
+        else if dObDir == -dir and not dObMit
+            htfText := "CAUTION: Daily OB opposite hai — bara timeframe pehle (L13), TP cap + jaldi breakeven"
+        else
+            htfText := "Daily OB " + f_fmt(dObBot) + "–" + f_fmt(dObTop) + (dObMit ? " (mitigated)" : " (unmitigated)")
+    if not na(oppBox)
+        box.delete(oppBox)
+        oppBox := na
+    if not na(oppLabel)
+        label.delete(oppLabel)
+        oppLabel := na
+    if showOppZone and f_zoneDrawOk(oppTop, oppBot)
+        oppBox := box.new(f_boxLeft(oppFrom), oppTop, bar_index + 3, oppBot, border_color=dir == 1 ? colBear : colBull, bgcolor=color.new(dir == 1 ? colBear : colBull, 88), border_width=1)
+        oppLabel := label.new(bar_index + 3, dir == 1 ? oppBot : oppTop, "Opposite " + oppKind + " " + f_fmt(oppBot) + "–" + f_fmt(oppTop) + " CAUTION", style=label.style_label_left, color=color.new(dir == 1 ? colBear : colBull, 10), textcolor=color.white, size=size.tiny)
+    string setupStatus = pendingModels != "" ? "🟡 FORMING confirm — agli candle entry" : str.contains(st.modelStatus, "ACTIVE") ? "🟢 ACTIVE — " + st.modelStatus : (st.condAt2 or st.condAtMb) ? "🔴 BLOCKED — condition lagi hai, inducement/sweep wait" : "🟡 FORMING/WAIT — zone test ka wait"
+    string condSummary = "C1 " + (st.cond1 ? "❌" : "✅") + " C2 " + (st.cond2 ? "❌" : "✅") + " C3 " + (st.cond3At2 or st.cond3AtMb ? "❌" : "✅") + " C4 " + (st.cond4 ? "❌" : "✅") + " C5 " + (cond5 ? "❌ breakeven wahan" : "✅")
+    f_row(0, "SBT Umair", side + " · " + timeframe.period, dir == 1 ? colBull : colBear)
+    f_row(1, "SETUP", setupStatus, str.contains(setupStatus, "ACTIVE") ? colBull : str.contains(setupStatus, "BLOCKED") ? colBear : color.yellow)
+    f_row(2, "1 / 2 / 3", f_fmt(p1) + " / " + f_fmt(p2) + " / " + f_fmt(p3) + " · " + phaseText, color.white)
+    f_row(3, "MB (1)", na(st.mbTop) ? "BoS ke baad bane ga" : f_fmt(st.mbBot) + "–" + f_fmt(st.mbTop) + " wick-only", color.new(#ff9800, 0))
+    f_row(4, "Area of 2", na(st.z2Top) ? "—" : f_fmt(st.z2Bot) + "–" + f_fmt(st.z2Top), color.new(#2196f3, 0))
+    f_row(5, "Opposite zone", na(oppTop) ? "Qareeb opposite Supply/Demand nahi" : oppKind + " " + f_fmt(oppBot) + "–" + f_fmt(oppTop) + " CAUTION", dir == 1 ? colBear : colBull)
+    f_row(6, "Conditions L16", condSummary, color.white)
+    f_row(7, "Models / IDM", (modelsText == "" ? "Koi model nahi" : modelsText) + " · IDM A " + (na(st.idmABar) ? "nahi" : st.idmASwept ? "sweep ✅" : "sweep baqi") + " B " + (na(st.idmBBar) ? "nahi" : st.idmBSwept ? "sweep ✅" : "sweep baqi"), color.white)
+    f_row(8, "TP1 / Fib", f_fmt(p3) + " · 141-161 " + f_fmt(fib141) + "–" + f_fmt(fib161), color.teal)
+    f_row(9, "ABHI KYA KARNA HAI", st.modelStatus, color.yellow)
+    f_row(10, "Risk", "0.5–2% max, RR 1:2 lazmi (L25). Guarantee nahi", color.new(color.white, 25))
+
+// ---------------- Alerts ----------------------------------------------------
+// TradingView me alert banate waqt "SBT Umair" indicator select karke
+// "Any alert() function call" choose karo — BoS/MSS/five waves/hidden/entry
+// sab alerts wahi se aayenge. Neeche wala alertcondition model confirm par hai.
+alertcondition(pendingModels != "", title="SBT Model Confirm", message="SBT model confirm ho gaya hai — agli candle opening par entry check karo. {{exchange}}:{{ticker}} {{interval}}")
