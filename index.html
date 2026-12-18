@@ -78,7 +78,7 @@ window.fetch=function(url,opts){try{var u=typeof url==='string'?url:url.url;var 
  <div class="small" id="oaStatus"></div></div></details>
  <details class="card"><summary>4) cTrader Feed (IC Markets demo, read-only)</summary><div style="margin-top:6px"><b>4) cTrader Feed — IC Markets demo, sirf read-only (scope: accounts)</b>
 <div class="small">Approval mil gaya hai, app Active hai. Neeche apna <b>Client ID</b> aur <b>Client Secret</b> khud dalo — <b>chat me kabhi mat bhejna</b>. App (APK) me ye Android Keystore encrypted storage me save honge; website par sirf is browser ke local storage me (shared computer par mat dalo). Trading permission nahi li jayegi, sirf candles aayengi. <b>Exness pinned primary feed hi rahegi</b> — cTrader sirf tab chalegi jab tum feed buttons se cTrader select karo ge.<br>
-App se connect karo to Allow ke baad browser ke address me <b>?code=...</b> aayega — wo code copy karke foran (1 minute ke andar) neeche code wale khane me paste karke "Code se Connect Karo" dabao. Website se connect karo to ye khud ho jayega.<br>Steps: <b>1)</b> Client ID + Secret dal kar Save dabao. <b>2)</b> Redirect URI wahi rakho jo openapi.ctrader.com par app settings me hai (default https://sbtumair.vercel.app/ — agar wahan ye nahi hai to pehle wahan ye add karo). <b>3)</b> "cTrader Connect Karo" dabao, cTrader page par login karke Allow karo — wapas yahan aaoge to token khud save ho jayega aur feed lag jayegi. <b>4)</b> Phir oopar feed buttons se cTrader select karo.</div>
+App se connect karo to Allow ke baad browser ke address me <b>?code=...</b> aayega — wo code copy karke foran (1 minute ke andar) neeche code wale khane me paste karke "Code se Connect Karo" dabao. Website se connect karo to ye khud ho jayega.<br>Steps: <b>1)</b> Client ID + Secret dal kar Save dabao. <b>Client ID poora dalna hai</b> — number ke baad underscore (_) aur lambi string wala, openapi.ctrader.com Apps ke <b>Credentials</b> column se milega. Sirf number wala App ID dalo ge to cTrader <b>400 Bad Request</b> dega. <b>2)</b> Redirect URI wahi rakho jo openapi.ctrader.com par app settings me hai (default https://sbtumair.vercel.app/ — agar wahan ye nahi hai to pehle wahan ye add karo). <b>3)</b> "cTrader Connect Karo" dabao, cTrader page par login karke Allow karo — wapas yahan aaoge to token khud save ho jayega aur feed lag jayegi. <b>4)</b> Phir oopar feed buttons se cTrader select karo.</div>
 <input id="ctClientId" placeholder="cTrader Client ID" autocomplete="off">
 <input id="ctClientSecret" type="password" placeholder="cTrader Client Secret" autocomplete="off">
 <input id="ctRedirect" placeholder="Redirect URI (default https://sbtumair.vercel.app/)" autocomplete="off">
@@ -1487,7 +1487,10 @@ async function loadHTF(seq,tf,feed,mainBasis){
 // primary hai — cTrader sirf select karne par chalti hai.
 let ctStatusMsg='';
 const CT_PERIOD={M5:5,M15:7,M30:8,H1:9,H4:10,D1:12,W1:13}; // H2 = H1 aggregate
-function ctRedirectUri(){return (secGet('ctrader_redirect')||'https://sbtumair.vercel.app/').trim();}
+function ctCleanCred(v){return (v||'').replace(/[\s"']/g,'');}
+function ctValidClientId(id){return /^\d+_[A-Za-z0-9]+$/.test(ctCleanCred(id));}
+function ctNormRedirect(v){let r=(v||'').trim().replace(/\s/g,'');if(!r)return 'https://sbtumair.vercel.app/';if(r==='https://sbtumair.vercel.app')r+='/';return r;}
+function ctRedirectUri(){return ctNormRedirect(secGet('ctrader_redirect'));}
 function ctAuthUrl(clientId,redirectUri){
   return 'https://id.ctrader.com/my/settings/openapi/grantingaccess/?client_id='+encodeURIComponent(clientId)
     +'&redirect_uri='+encodeURIComponent(redirectUri)+'&scope=accounts&product=web';}
@@ -1502,11 +1505,13 @@ function ctParseTrendbars(bars){
       v:+(b.volume||0)};})
   .filter(c=>isFinite(c.t)&&isFinite(c.c)&&c.c>0).sort((a,b)=>a.t-b.t);}
 function ctSave(){
-  const id=document.getElementById('ctClientId').value.trim();
-  const sec=document.getElementById('ctClientSecret').value.trim();
-  const red=document.getElementById('ctRedirect').value.trim();
+  const id=ctCleanCred(document.getElementById('ctClientId').value);
+  const sec=ctCleanCred(document.getElementById('ctClientSecret').value);
+  const red=ctNormRedirect(document.getElementById('ctRedirect').value);
   const st=document.getElementById('ctStatus');
   if(!id||!sec){st.innerHTML='<span class="red">Client ID aur Client Secret dono dalo.</span>';return;}
+  if(!ctValidClientId(id)){st.innerHTML='<span class="red">Ye Client ID ghalat lag raha hai — sirf number wala App ID nahi dalna. Asal Client ID lamba hota hai, number ke baad underscore (_) aur phir lambi string. openapi.ctrader.com par Apps me Credentials column se poora Client ID copy karo, warna cTrader 400 Bad Request dega.</span>';return;}
+  if(!/^https:\/\//.test(red)){st.innerHTML='<span class="red">Redirect URI https:// se shuru honi chahiye aur bilkul wahi jo app settings me hai: https://sbtumair.vercel.app/</span>';return;}
   secSet('ctrader_client_id',id);secSet('ctrader_client_secret',sec);
   if(red)secSet('ctrader_redirect',red);
   document.getElementById('ctClientId').value='';document.getElementById('ctClientSecret').value='';
@@ -1518,8 +1523,9 @@ function ctClear(){
   Object.keys(feedCache).filter(k=>k.startsWith('ctrader|')).forEach(k=>delete feedCache[k]);
   document.getElementById('ctStatus').textContent='cTrader credentials delete ho gaye. Exness feed waisi hi chalti rahegi.';}
 function ctConnect(){
-  const id=secGet('ctrader_client_id'),st=document.getElementById('ctStatus');
+  const id=ctCleanCred(secGet('ctrader_client_id')),st=document.getElementById('ctStatus');
   if(!id){st.innerHTML='<span class="red">Pehle Client ID/Secret dal kar Save dabao.</span>';return;}
+  if(!ctValidClientId(id)){st.innerHTML='<span class="red">Save shuda Client ID ghalat hai (sirf number wala App ID lag raha hai) — is se cTrader 400 Bad Request deta hai. Credentials Delete karke poora Client ID dalo: number, underscore (_), phir lambi string — openapi.ctrader.com Apps ke Credentials column se milega.</span>';return;}
   const url=ctAuthUrl(id,ctRedirectUri());
   st.textContent='cTrader page khul raha hai — login karke read-only (accounts) Allow karo, wapas yahan aaoge to feed khud lag jayegi.';
   if(window.AndroidBridge&&AndroidBridge.openUrl)AndroidBridge.openUrl(url);
