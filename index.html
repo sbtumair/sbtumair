@@ -118,6 +118,10 @@ Trade khatam honay par bhi notification aur History record bane ga. High impact 
 <button class="btn" onclick="testAlert()">Test Alert Bhejo</button><div id="alertLog" class="small"></div></div></section>
 <section id="tab-learning" class="hidden"><div class="card"><b>Learning — Models (Lecture ke saath)</b><div id="learning"></div></div></section>
 <section id="tab-fund" class="hidden">
+<div class="card"><b>Weekly Analysis — Outlook (information sirf, signal nahi)</b>
+<div class="small">Har haftay bare timeframe se chhote tak: bias ladder, Monthly 50% Fib invalidation, Daily golden zone 50/61.8/78.6, time-and-price momentum, range/fake-out warning aur do-scenario plan. <b>Models 1-10 change nahi huay</b> — entry hamesha model se. Profit ki guarantee nahi.</div>
+<button class="btn" onclick="renderWeeklyOutlook(true)">Weekly Analysis Refresh Karo</button>
+<div id="weeklyOut" class="small" style="margin-top:8px">Weekly analysis load ho raha hai…</div></div>
 <div class="card"><b>Live Fundamentals — Auto Data (free sources)</b>
 <div class="small">VIX, US10Y yield, COT, Open Interest aur economic data khud update hota hai — manual likhne ki zaroorat nahi. <b style="color:#f87171">Ye expectation information hai, signal nahi</b> — ek news par direction nahi, combination dekho (Lecture 30).</div>
 <button class="btn" onclick="loadAutoFundamentals(true)">Data Refresh Karo</button>
@@ -274,7 +278,7 @@ document.getElementById('tabs').after(moreNav);
 let curTab='chart';function tabVisible(id){const e=document.getElementById('tab-'+id);return e&&!e.classList.contains('hidden');}
 function showTab(id){curTab=id;tabs.forEach(t=>{document.getElementById('tab-'+t[0]).classList.toggle('hidden',t[0]!==id);
 document.querySelector(`[data-t="${t[0]}"]`).classList.toggle('on',t[0]===id);});
-setTimeout(()=>{if(curTab!==id)return;if(id==='active'&&typeof renderSetups==='function')renderSetups();if(id==='alerts'){renderNotifPermStatus();renderAlertLog();}if(id==='news')loadNews(false);if(id==='fund')loadAutoFundamentals(true);if(id==='history'&&typeof renderHistory==='function')renderHistory(true);if(id==='chat')initChat();},30);}
+setTimeout(()=>{if(curTab!==id)return;if(id==='active'&&typeof renderSetups==='function')renderSetups();if(id==='alerts'){renderNotifPermStatus();renderAlertLog();}if(id==='news')loadNews(false);if(id==='fund'){loadAutoFundamentals(true);renderWeeklyOutlook(false);}if(id==='history'&&typeof renderHistory==='function')renderHistory(true);if(id==='chat')initChat();},30);}
 showTab('chart');
 document.getElementById('tfBtns').innerHTML=Object.keys(TFS).map(t=>`<button data-tf="${t}" onclick="setTF('${t}')">${t}</button>`).join('');
 function setTF(t){curTF=t;viewOffset=0;htfZones=[];htfRespect=[];document.querySelectorAll('[data-tf]').forEach(b=>b.classList.toggle('on',b.dataset.tf===t));loadCandles(false);}
@@ -1877,6 +1881,15 @@ function renderServerFundamentals(d,out){
   try{localStorage.setItem('autoFund',JSON.stringify({t:Date.now(),html,fields:fundFields,lastNews:chatLastNews}));}catch(e){}
 }
 
+
+function renderWeeklyOutlook(force){
+  const out=document.getElementById('weeklyOut');if(!out||!window.SBTEngine||!SBTEngine.weeklyOutlook)return;
+  const by={};['W1','D1','H4','H1'].forEach(tf=>{const a=tf===curTF?analysis:allTfAnalysis[tf];if(a)by[tf]={cs:a.cs||[],dir:a.dir};});
+  if(!by.W1&&!by.D1){out.textContent='Weekly/Daily data load ho raha hai — thodi dair baad Refresh Karo dabao.';if(force&&typeof scanAllActive==='function')scanAllActive();return;}
+  try{const w=SBTEngine.weeklyOutlook(by);
+    out.innerHTML=(w.bias?'<b>'+esc(w.bias)+'</b><br>':'')+w.lines.map(l=>'• '+esc(l)).join('<br>')+'<br><span class="sub">'+esc(w.note)+'</span>';
+  }catch(e){out.textContent='Weekly analysis abhi nahi ban saka — data load honay do.';}
+}
 async function loadAutoFundamentals(force){
   const out=document.getElementById('autoFundOut');if(!out)return;
   try{const cache=JSON.parse(localStorage.getItem('autoFund')||'null');if(!force&&cache&&cache.fields&&Date.now()-cache.t<3600000){out.innerHTML=cache.html;chatFundText=cache.html.replace(/<br\s*\/?>/g,'\n').replace(/<[^>]+>/g,'');chatLastNews=cache.lastNews||null;applyFundFields(cache.fields);return;}}catch(e){}

@@ -2691,6 +2691,91 @@ function sampleCandles() {
 }
 const round2 = (x) => Math.round(x * 100) / 100;
 
-global.SBTEngine = { analyze, trackStructure, detectFailureOfSwing, detectHiddenStructure, tradeOutcome, classifyAdvance, detectAdvance, findPDArrays, firstUnsweptInducement, htfZonesFor, inducementSweepIdx, isDoji, levelActionNotes, mbZone, mssLevels, MSS_RISK_NOTE, retracementAt, sampleCandles, scanHistory, structureDirection, styleGuidance, TRADING_STYLES, zoneAt2, annotateValidInvalid, classifyBetween12, scoreFundamentals, vixRiskEnvironment, inflationPolicy, bondYield, cotInfo, momentumExhaustion, tradePlanCheck, B_GRADE_RISK_NOTE, H2_NOTE, VALID_INVALID_NOTE, FUNDAMENTALS_NOTE, COT_NOTE, MOMENTUM_NOTE, TRADE_PLAN_NOTE, FUNDAMENTAL_FACTORS };
+// ===== Weekly Analysis (WaliBabaFx weekly breakdown video se izafi notes) =====
+// Models 1-10 bilkul change NAHI — ye sirf weekly outlook/information hai, signal nahi.
+// Video se seekha: Monthly 50% Fib invalidation (monthly close paar = idea invalid),
+// time-and-price momentum (slow move = momentum kamzor), Daily 61.8% golden zone
+// (50/61.8/78.6 reversal zone, 61.8 break = reversal idea kamzor), fake-out/test/
+// continuation label, do-scenario plan (support hold vs break), range mode warning,
+// triangle/wedge/diagonal sirf marking (entry model se hi), COT/fundamentals
+// akelay conclusive nahi.
+function weeklyOutlook(byTf) {
+  const get = (k) => { const v = byTf && byTf[k]; if (!v) return null; return Array.isArray(v) ? { cs: v } : v; };
+  const csOf = (k) => { const v = get(k); return v && Array.isArray(v.cs) ? v.cs.filter(c => c && isFinite(c.c)) : []; };
+  const dirOf = (k) => { const v = get(k); if (v && (v.dir === 1 || v.dir === -1)) return v.dir; const cs = csOf(k); if (cs.length >= 30 && typeof structureDirection === "function") { try { return structureDirection(cs.slice(-600)).dir; } catch (e) {} } return null; };
+  const lines = [];
+  const ladder = [["W1", "Weekly"], ["D1", "Daily"], ["H4", "H4"], ["H1", "H1"]].map(([k, label]) => ({ k, label, dir: dirOf(k) })).filter(x => x.dir);
+  const bias = ladder.length ? ladder.map(x => x.label + " " + (x.dir === 1 ? "Bullish" : "Bearish")).join(" · ") : null;
+  if (bias) lines.push("Bias ladder (bare se chhota): " + bias + ". Longer term bias bare timeframe se, entry sirf model se (Lecture 13).");
+  const allBear = ladder.length >= 3 && ladder.every(x => x.dir === -1);
+  const allBull = ladder.length >= 3 && ladder.every(x => x.dir === 1);
+  if (allBear || allBull) lines.push("Saaray bare timeframe " + (allBear ? "bearish" : "bullish") + " align hain — opposite side sirf short-term correction samjho, jab tak bare timeframe ka invalidation level break na ho.");
+  // Monthly 50% Fib: Daily candles ko monthly closes me jod kar major swing ka 50%
+  const d1 = csOf("D1");
+  let monthly = null;
+  if (d1.length >= 60) {
+    const months = {};
+    for (const c of d1) { const d = new Date(c.t * (c.t < 1e12 ? 1000 : 1)); const key = d.getUTCFullYear() + "-" + d.getUTCMonth(); if (!months[key]) months[key] = { h: c.h, l: c.l, c: c.c }; else { months[key].h = Math.max(months[key].h, c.h); months[key].l = Math.min(months[key].l, c.l); months[key].c = c.c; } }
+    const ms = Object.values(months);
+    if (ms.length >= 4) {
+      const hi = Math.max(...ms.map(m => m.h)), lo = Math.min(...ms.map(m => m.l));
+      const mid = (hi + lo) / 2;
+      const last = ms[ms.length - 1], prev = ms[ms.length - 2];
+      const above = last.c >= mid;
+      const holdMonths = ms.slice(-3).filter(m => (m.c >= mid) === above).length;
+      monthly = { hi, lo, mid, above, holdMonths, lastClose: last.c };
+      lines.push("Monthly 50% Fib area " + mid.toFixed(2) + " (major swing " + lo.toFixed(2) + "–" + hi.toFixed(2) + "): price monthly close par is ke " + (above ? "upar" : "neeche") + " hai, pichlay mahinon me " + holdMonths + " monthly close isi taraf rahe. Video ka usool: monthly candle 50% ke paar close ho jaye to bottom-out/ABC correction wala idea invalid samjho; 50% ke upar rukna bottom-out ka ishara ho sakta hai lekin confirm nahi — range aur evidence chahiye.");
+    }
+  }
+  // Daily golden zone 50/61.8/78.6
+  let golden = null;
+  if (d1.length >= 40) {
+    const win = d1.slice(-120);
+    const hi = Math.max(...win.map(c => c.h)), lo = Math.min(...win.map(c => c.l));
+    const price = d1[d1.length - 1].c;
+    const bearishDaily = dirOf("D1") === -1;
+    // Bearish daily me retracement upar ki taraf: 61.8 = lo + 0.618*(hi-lo); bullish me ulta
+    const g50 = lo + 0.5 * (hi - lo);
+    const g618 = bearishDaily ? lo + 0.618 * (hi - lo) : hi - 0.618 * (hi - lo);
+    const g786 = bearishDaily ? lo + 0.786 * (hi - lo) : hi - 0.786 * (hi - lo);
+    golden = { hi, lo, g50, g618, g786, price };
+    lines.push("Daily golden zone (50/61.8/78.6): 50% " + g50.toFixed(2) + " · 61.8% " + g618.toFixed(2) + " · 78.6% " + g786.toFixed(2) + " (Daily swing " + lo.toFixed(2) + "–" + hi.toFixed(2) + "). Video ka usool: reversal preparation ho to correction ko 61.8/78.6 par rukna chahiye; 61.8% body-close se break ho jaye to reversal idea kamzor/invalid, continuation ka risk barh jata hai. Ye zone marking hai, entry model se hi hogi.");
+  }
+  // Time-and-price momentum (Weekly)
+  const w1 = csOf("W1");
+  let momentum = null;
+  if (w1.length >= 8) {
+    const recent = w1.slice(-6);
+    const net = recent[recent.length - 1].c - recent[0].o;
+    const range = Math.max(...recent.map(c => c.h)) - Math.min(...recent.map(c => c.l));
+    const avgBody = recent.reduce((s, c) => s + Math.abs(c.c - c.o), 0) / recent.length;
+    const prevWin = w1.slice(-12, -6);
+    const prevAvg = prevWin.length ? prevWin.reduce((s, c) => s + Math.abs(c.c - c.o), 0) / prevWin.length : null;
+    momentum = { net, range, avgBody, prevAvg };
+    if (prevAvg && avgBody < prevAvg * 0.7) lines.push("Time-and-price momentum: pichli weekly candles ki average body pehle se kam hai — move slow ho raha hai, momentum kamzor honay ka ishara ho sakta hai (video: 2 haftay ki up move 3 haftay me bhi wapas na aaye to momentum shift ka sign). Akela signal nahi, structure/MSS se confirm karo.");
+    else lines.push("Time-and-price momentum: weekly move ki speed abhi wazeh kam nahi hui — momentum shift ka daawa nahi, structure hi faisla karega.");
+    // Range mode
+    if (range > 0 && Math.abs(net) < range * 0.35) lines.push("Range mode warning: Weekly price ek range ke andar zigzag kar rahi hai (impulse-correction). Range ke beech me trade nahi — kinaron par model/zone test ka wait karo, breakout fake-out bhi ho sakta hai.");
+    // Fake-out label
+    const lastW = w1[w1.length - 1], prior = w1.slice(-9, -1);
+    const pHi = Math.max(...prior.map(c => c.h)), pLo = Math.min(...prior.map(c => c.l));
+    if (lastW.h > pHi && lastW.c < pHi) lines.push("Fake-out label (Weekly): wick pichlay high " + pHi.toFixed(2) + " ke upar gayi lekin close wapas neeche — breakout confirm nahi, fake-out/test samjho. Body close paar ho tab hi break manna hai (Lecture 3/4).");
+    if (lastW.l < pLo && lastW.c > pLo) lines.push("Fake-out label (Weekly): wick pichlay low " + pLo.toFixed(2) + " ke neeche gayi lekin close wapas upar — breakout confirm nahi, fake-out/test samjho. Body close paar ho tab hi break manna hai (Lecture 3/4).");
+  }
+  // Do-scenario plan (H1 support/resistance)
+  const h1 = csOf("H1");
+  let scenarios = null;
+  if (h1.length >= 40) {
+    const win = h1.slice(-120);
+    const sup = Math.min(...win.map(c => c.l)), res = Math.max(...win.map(c => c.h));
+    const price = h1[h1.length - 1].c;
+    scenarios = { sup, res, price };
+    lines.push("Do-scenario plan (H1): Scenario A — support " + sup.toFixed(2) + " hold kare to rally resistance " + res.toFixed(2) + " ki taraf mumkin, wahan bare timeframe supply/demand dekh kar faisla. Scenario B — support body-close se break + test ho to QML/Breaker par sell continuation ka plan (Lecture 4/28), targets pichlay lows. Dono me entry sirf SBT model se, pehle se trade nahi.");
+  }
+  lines.push("Triangle/wedge/diagonal: video me ye sirf marking/pattern tha — app me is par direct entry nahi, breakout ke baad five waves/MSS aur model confirm ho tab hi setup banta hai (Lecture 5/33: diagonal ki win ratio kam, zyada focus nahi).");
+  lines.push("COT/fundamentals: video me COT par gold aur dollar dono me chhoti buying thi — conclusive nahi. Fundamentals dollar ke haq me hon to gold par pressure rehta hai, lekin ye information hai, signal nahi (Lecture 30-33). DXY correction aaye to gold me pullback aa sakta hai, phir bara bias dobara check karo.");
+  return { bias, ladder, monthly, golden, momentum, scenarios, lines, signal: false, note: "Weekly Analysis sirf information/outlook hai, signal NAHI. Models 1-10 change nahi huay — entry, SL, TP hamesha model aur Lecture 16 conditions se. Profit ki guarantee nahi." };
+}
+global.SBTEngine = { weeklyOutlook, analyze, trackStructure, detectFailureOfSwing, detectHiddenStructure, tradeOutcome, classifyAdvance, detectAdvance, findPDArrays, firstUnsweptInducement, htfZonesFor, inducementSweepIdx, isDoji, levelActionNotes, mbZone, mssLevels, MSS_RISK_NOTE, retracementAt, sampleCandles, scanHistory, structureDirection, styleGuidance, TRADING_STYLES, zoneAt2, annotateValidInvalid, classifyBetween12, scoreFundamentals, vixRiskEnvironment, inflationPolicy, bondYield, cotInfo, momentumExhaustion, tradePlanCheck, B_GRADE_RISK_NOTE, H2_NOTE, VALID_INVALID_NOTE, FUNDAMENTALS_NOTE, COT_NOTE, MOMENTUM_NOTE, TRADE_PLAN_NOTE, FUNDAMENTAL_FACTORS };
 if (typeof module !== "undefined" && module.exports) module.exports = global.SBTEngine;
 })(typeof window !== "undefined" ? window : globalThis);
