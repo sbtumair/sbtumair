@@ -415,7 +415,7 @@ function detectHiddenStructure(cs, trendDir) {
         const prev = legs[legs.length - 1];
         // Lecture 12: wave valid sirf jab close pichli wave ke paar ho
         // (pehli b leg ke liye ye shart nahi, wo range ke andar retracement hai)
-        if (legs.length >= 2 && !beyond(c.c, prev.price, waveDir * -1) && !beyond(ext(c, waveDir), prev.price, waveDir)) continue;
+        if (legs.length >= 2 && !beyond(c.c, prev.price, waveDir * -1)) continue; // Lecture 12/31Dec: wave sirf BODY close paar honay par valid, wick paar jana valid NAHI
         legs.push({ price: legPrice, idx: extremeIdx });
         waveDir = waveDir * -1;
         extremeIdx = i;
@@ -586,15 +586,11 @@ function trackStructure(cs, opts = {}) {
           waveDir = st.dir * -1;
           waveExtremeIdx = i;
         }
-      } else if (st.p1 && beyond(ext(c, s), st.p1.price, s) && retracementAt(cs, i, s)) {
-        let ei = st.p1.idx;
-        for (let k = st.p1.idx;k <= i; k++)
-          if (beyond(ext(cs[k], s), ext(cs[ei], s), s))
-            ei = k;
-        st.p1 = { price: ext(cs[ei], s), idx: ei };
-        oppIdx = i;
-        st.p2 = null;
-        st.phase = "corr1";
+      } else if (st.p1 && beyond(ext(c, s), st.p1.price, s)) {
+        // Lecture 4 (31 Dec correction): "1" ke paar sirf WICK jaye aur body
+        // close andar rahe to ye BoS NAHI, fake out / liquidity sweep hai.
+        // "1" wick extreme par shift NAHI hoga; BoS sirf ek candle BODY
+        // close "1"/"3" ke paar honay par hai (upar wali branch).
         closesBeyondP2 = 0;
       } else if (!(st.phase === "awaitBos" && st.p2 && beyond(c.c, st.p2.price, s * -1))) {
         closesBeyondP2 = 0;
@@ -657,22 +653,11 @@ function trackStructure(cs, opts = {}) {
         waveExtremeIdx = i;
         oppIdx = i; // BoS ke baad naya retracement extreme yahin se track hoga, naye zones auto-shift
       } else if (st.p3 && beyond(ext(c, s), st.p3.price, s)) {
-        // Correction ke doran price ne "3" ke paar naya extreme (lower low /
-        // higher high) bana diya — ye anti-directional ABC nahi raha, trend ki
-        // impulse aage barh gayi hai. Purani ABC counting khatam; naya extreme
-        // retracement criteria par naya "3" confirm hoga, phir correction aur
-        // five waves naye sire se gini jayengi (Lecture 3/5/6). Isi ghalti se
-        // Daily par adhoori five waves par ghalat MSS ban raha tha.
-        st.phase = "impulse2";
-        extremeIdx = i;
-        // oppIdx (retracement extreme = naya "2" candidate) RESET NAHI karna —
-        // pehle yahan oppIdx=i ho jata tha, is liye baad me close-beyond-"3"
-        // BoS par naya "2" ghalat/gayab ho jata tha aur purane levels rehte thay.
-        waveLegs = [];
-        waveDir = s * -1;
-        waveExtremeIdx = i;
+        // Lecture 4 (31 Dec correction): "3" ke paar sirf WICK = fake out /
+        // liquidity sweep, BoS NAHI. Phase corr2 hi rahegi, five waves
+        // counting khatam NAHI hogi, "3" shift NAHI hoga. BoS sirf BODY
+        // close "3" ke paar honay par hai (upar wali branch).
         closesBeyondP2 = 0;
-        closesBeyondB = 0;
       } else if (abcInvalid) {
         st.abcInvalidated = true; st.abcInvalidatedIdx = i;
         waveLegs = [];
