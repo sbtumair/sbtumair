@@ -461,6 +461,37 @@ function trackStructure(cs, opts = {}) {
   let waveDir = dir * -1;
   let waveExtremeIdx = startIdx;
   let lastFiveWaves = null; // complete ABCDE points chart marking ke liye
+  // Two-close MSS ke baad naya structure wahi se seed hoga jahan se MSS hua
+  // (Lecture 3/4): purana "2" (jis ke paar do body close hue) naya "1" hai,
+  // aur us "2" ke baad retracement ka trend-side extreme (valid protected
+  // high/low) naya "2" hai — BoS/MSS confirm candle bosIdx hai. Pehle yahan
+  // p1/p2 null reset ho jata tha, is liye engine baad wali minor bounce ki
+  // wick ko naya "2" bana kar usi par MSS mark kar deta tha, halanke valid
+  // protected level peeche wala tha (Umair M30 31 Dec screenshot: MSS 3537
+  // minor wick par, valid protected high 3558.80 peeche tha).
+  const seedAfterMss = (s, i) => {
+    const oldP2 = st.p2;
+    let oppExtreme = { price: ext(cs[oldP2.idx], s), idx: oldP2.idx };
+    for (let k = oldP2.idx; k <= i; k++)
+      if (beyond(ext(cs[k], s), oppExtreme.price, s))
+        oppExtreme = { price: ext(cs[k], s), idx: k };
+    st.prevP1 = st.p1;
+    st.prevP2 = st.p2;
+    st.dir = s * -1;
+    st.p1 = { price: oldP2.price, idx: oldP2.idx };
+    st.p2 = oppExtreme;
+    st.p3 = null;
+    st.bosIdx = i;
+    st.legStartIdx = oldP2.idx;
+    st.phase = "impulse2";
+    extremeIdx = i;
+    oppIdx = i;
+    closesBeyondP2 = 0;
+    closesBeyondB = 0;
+    waveLegs = [];
+    waveDir = st.dir * -1;
+    waveExtremeIdx = i;
+  };
   for (let i = startIdx + 1;i < n; i++) {
     const c = cs[i];
     if (!c)
@@ -570,21 +601,7 @@ function trackStructure(cs, opts = {}) {
           const mssEv = { kind: "MSS", idx: i, fromIdx: st.p2.idx, price: st.p2.price, dir: s * -1, degree: "external", label: s === 1 ? "MSS ↓" : "MSS ↑" };
           st.events.push(mssEv); st.externalMss = mssEv; st.bosSinceMss = 0;
           st.mssZones = [];
-          st.dir = s * -1;
-          st.prevP1 = st.p1;
-          st.prevP2 = st.p2;
-          st.p1 = null;
-          st.p2 = null;
-          st.p3 = null;
-          st.bosIdx = null;
-          st.phase = "impulse";
-          extremeIdx = i;
-          oppIdx = i;
-          closesBeyondP2 = 0;
-          closesBeyondB = 0;
-          waveLegs = [];
-          waveDir = st.dir * -1;
-          waveExtremeIdx = i;
+          seedAfterMss(s, i); // naya 1 = purana 2, naya 2 = valid protected extreme (minor wick nahi)
         }
       } else if (st.p1 && beyond(ext(c, s), st.p1.price, s)) {
         // Lecture 4 (31 Dec correction): "1" ke paar sirf WICK jaye aur body
@@ -610,7 +627,18 @@ function trackStructure(cs, opts = {}) {
           waveLegs = [];
           waveDir = s * -1;
         } else {
-          waveLegs.push({ price: ext(cs[waveExtremeIdx], waveDir), idx: waveExtremeIdx });
+          const leg = { price: ext(cs[waveExtremeIdx], waveDir), idx: waveExtremeIdx };
+          // Wave progress lazmi hai (Lecture 3 HH/HL, Lecture 6 third wave):
+          // c ko a ke paar, d ko b ke paar jana hai. Minor swing jo pichli
+          // usi-direction wave ke paar na jaye wo alag wave NAHI hai — usi
+          // leg se counting naye sire se shuru hogi, warna minor wick par
+          // five-waves MSS ban jata hai (Umair M30 31 Dec: c 3527, a 3537
+          // ke paar gaya hi nahi, phir bhi MSS mark ho raha tha).
+          if (waveDir === s * -1 && waveLegs.length >= 2 && !beyond(leg.price, waveLegs[waveLegs.length - 2].price, waveDir)) {
+            waveLegs = [leg];
+          } else {
+            waveLegs.push(leg);
+          }
           waveDir = waveDir * -1;
         }
         waveExtremeIdx = i;
@@ -705,18 +733,7 @@ function trackStructure(cs, opts = {}) {
           st.mssZones = mssLevels(cs, st);
           const mssEv = { kind: "MSS", idx: i, fromIdx: st.p2.idx, price: st.p2.price, dir: s * -1, degree: "external", label: s === 1 ? "MSS ↓" : "MSS ↑" };
           st.events.push(mssEv); st.externalMss = mssEv; st.bosSinceMss = 0;
-          st.dir = s * -1;
-          st.prevP1 = st.p1;
-          st.prevP2 = st.p2;
-          st.p1 = null;
-          st.p2 = null;
-          st.p3 = null;
-          st.bosIdx = null;
-          st.phase = "impulse";
-          extremeIdx = i;
-          closesBeyondP2 = 0;
-          closesBeyondB = 0;
-          waveLegs = [];
+          seedAfterMss(s, i); // naya 1 = purana 2, naya 2 = valid protected extreme (minor wick nahi)
         }
       } else {
         closesBeyondP2 = 0;
